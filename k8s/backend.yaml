@@ -60,7 +60,7 @@ spec:
         fsGroup: 10001  # o volume da fórmula precisa ser gravável pelo usuário da imagem
       containers:
         - name: backend
-          image: carlosbrunodev/k8s-resource-advisor-api:2.1.0
+          image: carlosbrunodev/k8s-resource-advisor-api:2.2.5
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
