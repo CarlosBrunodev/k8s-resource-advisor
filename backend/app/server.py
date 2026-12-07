@@ -11,7 +11,7 @@ from .analysis import (
     ALL_STATUSES, SORT_KEYS, NotFound, export_csv, filter_workloads, namespace_summaries,
     namespace_totals,
 )
-from . import admin, formula
+from . import admin, formula, metrics
 from .apply import ApplyError
 from .cluster import KubeClient, KubeError
 from .config import Settings
@@ -67,6 +67,8 @@ class Handler(BaseHTTPRequestHandler):
         params = {k: v[-1] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
         service = self.server.service
         try:
+            if method == "GET" and path == "/metrics":
+                return self._send(200, metrics.render(service).encode("utf-8"), metrics.CONTENT_TYPE)
             if method == "GET" and path == "/api/health/live":
                 return self._json(200, {"status": "ok"})
             if method == "GET" and path == "/api/health/ready":

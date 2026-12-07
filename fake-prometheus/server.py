@@ -8,6 +8,7 @@ com séries sintéticas e determinísticas para cenários conhecidos:
   shop/worker      StatefulSet sem request/limit                   -> sem configuração
   shop/cache       request/limit próximos do ideal                 -> adequado (ou ±1 faixa)
   shop/oom-app     limit de memória 256Mi e OOMKilled              -> subdimensionado (OOM)
+  shop/batch       throttling ~15% com uso perto do limit (250m)    -> limit de CPU subdimensionado
   shop/recent-app  pod criado há 6 h                               -> dados insuficientes
   payments/ledger  2 réplicas + pod antigo recriado; request de CPU mudou 2 dias atrás
   payments/reports lacuna de coleta de 4 dias no meio da janela   -> dados insuficientes
@@ -42,6 +43,8 @@ WORKLOADS = [
          req_cpu=0.27, req_mem=360 * MIB, lim_cpu=0.3, lim_mem=420 * MIB),
     dict(ns="shop", kind="Deployment", name="oom-app", replicas=1, cpu=0.1, mem=240 * MIB, oom=True,
          req_cpu=0.12, req_mem=240 * MIB, lim_cpu=0.2, lim_mem=256 * MIB),
+    dict(ns="shop", kind="Deployment", name="batch", replicas=1, cpu=0.22, mem=200 * MIB, throttle=0.15,
+         req_cpu=0.2, req_mem=256 * MIB, lim_cpu=0.25, lim_mem=512 * MIB),
     dict(ns="shop", kind="Deployment", name="recent-app", replicas=1, cpu=0.1, mem=100 * MIB,
          req_cpu=0.1, req_mem=128 * MIB, lim_cpu=0.2, lim_mem=256 * MIB, first_age=6 * 3600),
     dict(ns="payments", kind="Deployment", name="ledger", replicas=2, cpu=0.25, mem=500 * MIB,

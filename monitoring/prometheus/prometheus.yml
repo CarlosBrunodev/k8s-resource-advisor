@@ -1,0 +1,11 @@
+# Prometheus LOCAL que coleta o /metrics do Resource Advisor (só para o ambiente do docker-compose).
+# Não confundir com o Prometheus falso (fake-prometheus), que é a fonte de dados analisada.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+scrape_configs:
+  - job_name: resource-advisor
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["backend:8080"]

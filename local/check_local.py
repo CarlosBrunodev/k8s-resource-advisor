@@ -95,6 +95,23 @@ def main():
           oom and item(oom, "memory", "limit")["status"] == "subdimensionado"
           and "OOMKilled" in item(oom, "memory", "limit")["justification"])
 
+    batch, _ = workload(api, "shop", "Deployment", "batch")
+    check("shop/batch: throttling alto com uso perto do limit -> limit de CPU subdimensionado",
+          batch and item(batch, "cpu", "limit")["status"] == "subdimensionado"
+          and item(batch, "cpu", "limit")["statusReason"] == "throttling",
+          f"status={batch and item(batch, 'cpu', 'limit')['status']}")
+
+    status, body = get(api, "/metrics")
+    text = body.decode() if status == 200 else ""
+    check("/metrics responde no formato do Prometheus",
+          status == 200 and "resource_advisor_analysis_up 1" in text and "resource_advisor_nodes_up 1" in text,
+          f"HTTP {status}")
+    check("/metrics: shop/batch com throttling acima do limiar",
+          'resource_advisor_container_cpu_throttling_ratio{namespace="shop",kind="Deployment",workload="batch"' in text
+          and "resource_advisor_containers_high_throttling 1" in text)
+    check("/metrics: status de nodes e node superdimensionado",
+          'resource_advisor_node_status{node="worker-3"' in text and "resource_advisor_nodes_overprovisioned" in text)
+
     recent, _ = workload(api, "shop", "Deployment", "recent-app")
     check("shop/recent-app com dados insuficientes (pod de 6 h)",
           recent and item(recent, "cpu", "request")["status"] == "dados_insuficientes")

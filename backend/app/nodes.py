@@ -16,6 +16,7 @@ from .analysis import MIB, iso
 CONTROL_ROLES = {"control-plane", "master"}
 NODE_HIGH_PCT = 85.0    # requests a partir deste percentual do alocável: "requests altos"
 NODE_SPREAD_PP = 20.0   # diferença (pontos percentuais) entre o node mais e o menos carregado
+NODE_LOW_PCT = 30.0     # worker com requests de CPU e de memória abaixo disto: superdimensionado (ocioso)
 
 _RUNNING = 'and on(namespace,pod) (kube_pod_status_phase{phase="Running"} == 1)'
 QUERIES = {
@@ -160,6 +161,9 @@ def _node_view(n):
     missing = {c for c in n["containers"] for res in ("cpu", "memory") if (c, res) not in n["limited"]}
     without_limit = len(missing)
     flags = _flags(n, cpu, mem, without_limit)
+    # ocioso: worker pronto com folga grande nos dois recursos (candidato a consolidar ou reduzir o node)
+    overprovisioned = (_is_worker(n) and n["ready"] is not False and not n["unschedulable"]
+                       and all(r["requestsPct"] is not None and r["requestsPct"] < NODE_LOW_PCT for r in (cpu, mem)))
     return {
         "name": n["name"],
         "role": "control-plane" if not _is_worker(n) else "worker",
@@ -171,6 +175,7 @@ def _node_view(n):
         "containersWithoutLimit": without_limit,
         "flags": flags,
         "status": _status(n, cpu, mem, flags),
+        "overprovisioned": overprovisioned,
     }
 
 
@@ -203,7 +208,7 @@ def build_nodes(raw, excluded, now):
             "memory": _totals(workers, "memory"),
             "spreadPct": spread,
             "balanced": None if spread is None else spread <= NODE_SPREAD_PP,
-            "thresholds": {"highPct": NODE_HIGH_PCT, "spreadPp": NODE_SPREAD_PP},
+            "thresholds": {"highPct": NODE_HIGH_PCT, "spreadPp": NODE_SPREAD_PP, "lowPct": NODE_LOW_PCT},
         },
         "nodes": views,
     }

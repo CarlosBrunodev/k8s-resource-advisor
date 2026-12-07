@@ -99,12 +99,47 @@ Exemplo do enunciado: request de 100m e consumo de referência de 200m com marge
 | POST | `/api/namespaces/{ns}/workloads/{kind}/{name}/apply` | aplica a sugestão de um container (`{"container", "target": "workload" \| "pods"}`); exige usuário e senha (HTTP Basic) e `ALLOW_CLUSTER_CHANGES=true` |
 | GET | `/api/formula` | parâmetros da fórmula vigente e os textos de método |
 | PUT | `/api/formula` | altera a fórmula (exige usuário e senha, HTTP Basic); valida, grava e recalcula |
+| GET | `/metrics` | métricas no formato do Prometheus (veja [Métricas expostas](#métricas-expostas-metrics)); só no Service do back-end |
 
 Status de filtro aceitos: `desvio`, `adequado`, `pendente`, `subdimensionado`, `superdimensionado`,
 `sem_configuracao`, `dados_insuficientes`. `sort`: `ajuste`, `pressao`, `nome`.
 
 Falha do Prometheus: se houver um resultado anterior, a API responde com `meta.stale = true`, o motivo em `meta.error` e a
 hora da última coleta bem-sucedida. A interface mostra um aviso. Nova tentativa a cada 30 s.
+
+## Métricas expostas (/metrics)
+
+O back-end publica o resultado da análise em `GET /metrics` (porta 8080 do Service `resource-advisor-backend`).
+O endpoint não fica exposto pelo front-end. As métricas usam o mesmo cache da API, então o scrape não gera consultas
+extras ao Prometheus analisado. Unidades: CPU em cores, memória em bytes, proporções de 0 a 1 e tempo em segundos.
+Todas começam com `resource_advisor_`.
+
+| Grupo | Métricas principais |
+|---|---|
+| Saúde da coleta | `analysis_up`, `analysis_stale`, `analysis_last_success_timestamp_seconds`, `analysis_window_seconds`, `analysis_available_window_seconds`, `analysis_partial_window`, `nodes_up`, `nodes_stale` |
+| Totais | `workloads{status}`, `recommendations{resource,type,status}`, `containers_high_throttling`, `containers_oom_killed`, `workloads_partial_window`, `items_insufficient_data`, `items_without_config` |
+| Por namespace | `namespace_workloads{namespace,status}`, `namespace_requests_reclaimable{namespace,resource}`, `namespace_requests_missing{namespace,resource}` |
+| Por workload | `workload_status{namespace,kind,workload,status}` (1 no status vigente), `workload_replicas`, `workload_window_used_seconds` |
+| Por container e item | `recommendation_status{…,container,resource,type,status}`, `resource_current`, `resource_suggested`, `resource_usage_reference`, `resource_adjustment`, `container_cpu_throttling_ratio`, `container_oom_events`, `container_restarts`, `container_coverage_ratio` |
+| Nodes | `nodes{status}` (ok, atencao, sobrecarregado), `nodes_overprovisioned`, `node_status{node,role,status}`, `node_overprovisioned`, `node_requests_ratio{node,role,resource}`, `node_limits_ratio`, `node_allocatable`, `node_requests`, `node_limits`, `node_ready`, `node_unschedulable`, `node_pods`, `cluster_requests_ratio{resource}` |
+| Limiares | `throttling_threshold_ratio`, `node_requests_high_threshold_ratio` (0,85), `node_requests_low_threshold_ratio` (0,30) |
+
+Node **superdimensionado (ocioso)**: worker pronto, sem cordon, com requests de CPU e de memória abaixo de 30% do alocável.
+
+Exemplos de PromQL:
+
+```promql
+# workloads com algum item sub ou superdimensionado
+resource_advisor_workload_status{status="desvio"} == 1
+# containers com throttling acima do limiar
+resource_advisor_container_cpu_throttling_ratio >= scalar(resource_advisor_throttling_threshold_ratio)
+# nodes ociosos
+resource_advisor_node_overprovisioned == 1
+```
+
+O dashboard do Grafana está em [monitoring/grafana/dashboards/resource-advisor.json](monitoring/grafana/dashboards/resource-advisor.json)
+(importável em qualquer Grafana, com seletor de datasource e de namespace). Para o Prometheus do cluster coletar as métricas,
+crie um ServiceMonitor (Prometheus Operator / Rancher Monitoring) apontando para a porta `http` do Service do back-end, no caminho `/metrics`.
 
 ## Fórmula editável (página Fórmula)
 

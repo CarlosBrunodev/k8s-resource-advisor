@@ -35,5 +35,31 @@ services:
     environment:
       BACKEND_URL: http://backend:8080
 
+  # Observabilidade local: Prometheus coleta o /metrics do back-end e o Grafana mostra o dashboard provisionado.
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    depends_on:
+      - backend
+    ports:
+      - "${METRICS_PROM_PORT:-9091}:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    depends_on:
+      - prometheus
+    ports:
+      - "${GRAFANA_PORT:-3001}:3000"  # 3001 para não disputar a 3000 com port-forwards comuns
+    environment:
+      # somente local: acesso anônimo como Admin, sem tela de login
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/resource-advisor.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
 volumes:
   formula:

@@ -16,6 +16,9 @@ make down            # para tudo
 Endereços: interface http://localhost:8080 · API http://localhost:8081/api/overview · Prometheus falso http://localhost:9090
 (troque as portas com `FRONT_PORT=`, `API_PORT=`, `PROM_PORT=`).
 
+Observabilidade: métricas http://localhost:8081/metrics · Prometheus local (coleta o /metrics) http://localhost:9091 ·
+Grafana http://localhost:3001/d/resource-advisor (acesso anônimo, só local; troque as portas com `METRICS_PROM_PORT=` e `GRAFANA_PORT=`).
+
 ## Cenários do Prometheus falso (`fake-prometheus/server.py`)
 
 | Namespace/workload | O que simula | Resultado esperado |
@@ -24,6 +27,7 @@ Endereços: interface http://localhost:8080 · API http://localhost:8081/api/ove
 | shop/web | request CPU 1000m, consumo ~150m | superdimensionado |
 | shop/worker | StatefulSet sem request nem limit | sem configuração, workload pendente |
 | shop/cache | request e limit próximos do ideal | sem alerta, sem "sem configuração" |
+| shop/batch | throttling ~15% com uso perto do limit de CPU (250m) | limit de CPU subdimensionado por throttling |
 | shop/oom-app | limit de memória 256Mi e OOMKilled | limit de memória subdimensionado por OOMKilled |
 | shop/recent-app | pod criado há 6 h | dados insuficientes, marcado como recente |
 | payments/ledger | 2 réplicas, pod antigo recriado, request de CPU mudou há 2 dias | agrupa 2 réplicas, mantém o pod antigo no histórico, registra a mudança |

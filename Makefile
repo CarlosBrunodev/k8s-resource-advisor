@@ -58,6 +58,9 @@ urls: ## Mostra os endereços locais
 	@echo "  Interface:          http://localhost:$(FRONT_PORT)"
 	@echo "  API (direto):       http://localhost:$(API_PORT)/api/overview"
 	@echo "  Prometheus falso:   http://localhost:$(PROM_PORT)/api/v1/status/buildinfo"
+	@echo "  Métricas (/metrics): http://localhost:$(API_PORT)/metrics"
+	@echo "  Prometheus local:   http://localhost:9091 (coleta o /metrics)"
+	@echo "  Grafana:            http://localhost:3001/d/resource-advisor"
 	@echo "  Janela de análise:  $(WINDOW) dias"
 
 down: ## Para e remove os contêineres (mantém as imagens)
