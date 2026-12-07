@@ -27,7 +27,11 @@ Endereços: interface http://localhost:8080 · API http://localhost:8081/api/ove
 | shop/oom-app | limit de memória 256Mi e OOMKilled | limit de memória subdimensionado por OOMKilled |
 | shop/recent-app | pod criado há 6 h | dados insuficientes, marcado como recente |
 | payments/ledger | 2 réplicas, pod antigo recriado, request de CPU mudou há 2 dias | agrupa 2 réplicas, mantém o pod antigo no histórico, registra a mudança |
-| payments/reports | lacuna de coleta de 5 dias | cobertura abaixo de 80%, dados insuficientes |
+| payments/reports | lacuna de coleta de 4 dias no meio da janela | cobertura abaixo de 80%, dados insuficientes |
+| payments/billing | pod criado há 5 dias, request CPU 150m para consumo ~300m | analisado com os 5 dias disponíveis, aviso "Calculado com apenas 5 dia(s)", request de CPU subdimensionado |
+
+Para simular um Prometheus que só tem N dias de métricas (todas as séries começam ali), suba com
+`FAKE_HISTORY_DAYS=5` (por exemplo, `FAKE_HISTORY_DAYS=5 make up`). As recomendações passam a usar os 5 dias e a interface mostra o aviso.
 | payments/gateway | request de memória 512Mi para consumo ~300Mi | superdimensionado |
 
 As séries são determinísticas: o mesmo cenário gera os mesmos valores em cada execução.

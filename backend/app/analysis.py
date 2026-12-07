@@ -19,6 +19,9 @@ from datetime import datetime, timezone
 
 MIB = 1024 * 1024
 UNITS = {"cpu": "m", "memory": "Mi"}
+# throttling só sobe o limit de CPU quando o pico de uso encosta no teto (≥ 80% do limit atual).
+# Abaixo disso, o throttling vem de rajadas curtas e aumentar o limit não resolve: a sugestão mantém o atual.
+CPU_PRESSURE_RATIO = 0.8
 ITEM_SPECS = (
     ("cpu", "request", "CPU · request"),
     ("cpu", "limit", "CPU · limit"),
@@ -40,7 +43,7 @@ SORT_KEYS = ("ajuste", "pressao", "nome")
 CSV_COLUMNS = [
     "Workload", "Tipo de workload", "Container", "Recurso", "Unidade", "Atual", "Consumo de referência",
     "Sugerido", "Ajuste", "Status", "Método", "Janela (dias)", "Namespace", "Filtros",
-    "Início do período", "Fim do período", "Atualizado em", "Justificativa",
+    "Início do período", "Fim do período", "Atualizado em", "Justificativa", "Dias considerados",
 ]
 DEFAULT_SORT = "ajuste"
 
@@ -82,6 +85,17 @@ def iso(ts):
 
 def _pct_label(pct):
     return "máximo" if pct >= 100 else f"P{pct:g}"
+
+
+def _days_label(days):
+    """5.0 -> '5', 4.96 -> '5', 4.5 -> '4,5'."""
+    return f"{round(days, 1):g}".replace(".", ",")
+
+
+def _partial_note(ctx):
+    s = ctx["settings"]
+    return (f" Calculado com apenas {_days_label(ctx['days_used'])} dia(s) de métricas disponíveis "
+            f"(janela configurada: {s.window_days} dias).")
 
 
 def _fmt(value, unit):
@@ -175,6 +189,13 @@ def method_text(res, kind, s, days):
 
 
 def _justification(res, kind, current, ref, sugg, ctx):
+    text = _base_justification(res, kind, current, ref, sugg, ctx)
+    if ctx["partial"] and sugg is not None:
+        text += _partial_note(ctx)
+    return text
+
+
+def _base_justification(res, kind, current, ref, sugg, ctx):
     s = ctx["settings"]
     unit = UNITS[res]
     noun = "CPU" if res == "cpu" else "memória"
@@ -212,11 +233,19 @@ def _container(name, pods, col, s, header):
     first = min(p["first"] for p in stats)
     last = max(p["last"] for p in stats)
     history_hours = (last - first) / 3600
-    # cobertura = instantes da janela com amostra de ao menos um pod do container (recriações contam, lacunas não)
-    window_steps = (col.window_end - col.window_start) / col.step + 1
+    # janela efetiva: quando o Prometheus não tem a janela inteira (retenção curta, coleta iniciada há poucos dias
+    # ou workload novo), o cálculo usa os dias disponíveis, a partir da primeira amostra, e avisa quantos foram.
     observed = {t for ser in pods.values() for t, _ in ser.cpu + ser.memory if t >= col.window_start}
+    effective_start = max(col.window_start, min(observed)) if observed else col.window_start
+    days_used = (col.window_end - effective_start) / 86400
+    partial = effective_start - col.window_start > 2 * col.step  # tolera o alinhamento da grade de amostras
+    if not partial:
+        effective_start, days_used = col.window_start, float(s.window_days)
+    # cobertura = instantes da janela efetiva com amostra de ao menos um pod (recriações contam, lacunas não)
+    window_steps = (col.window_end - effective_start) / col.step + 1
     coverage = min(1.0, len(observed) / window_steps)
     enough = coverage >= s.min_coverage and history_hours >= s.min_history_hours
+    partial = partial and enough  # o aviso só vale quando houve cálculo; sem dados, o status já é insuficiente
     cpu_ok = enough and any(p["cpuRef"] is not None for p in stats)
     mem_ok = enough and any(p["memRef"] is not None for p in stats)
     thr = _max(stats, "throttlePct") or 0.0
@@ -238,9 +267,13 @@ def _container(name, pods, col, s, header):
         cpu_limit = max(s.cpu_limit_floor_m, suggested[("cpu", "request")], _ceil(refs[("cpu", "limit")] * (1 + lm)))
         current_cpu_limit = config.get(("cpu", "limit"))
         if throttled_cpu and current_cpu_limit is not None:
-            # com throttling, sobe a partir do limit atual em passos da margem. Não segue picos isolados:
-            # enquanto o throttling persistir, a sugestão sobe a cada análise; sem throttling, volta ao P99.
-            cpu_limit = max(cpu_limit, _ceil(current_cpu_limit * (1 + lm)))
+            if refs[("cpu", "limit")] >= CPU_PRESSURE_RATIO * current_cpu_limit:
+                # uso encosta no teto: sobe a partir do limit atual, em passos da margem.
+                # Para de subir quando o pico fica abaixo de 80% do novo limit.
+                cpu_limit = max(cpu_limit, _ceil(current_cpu_limit * (1 + lm)))
+            else:
+                # sem pressão de uso: não cresce por causa do throttling; mantém o limit atual
+                cpu_limit = max(cpu_limit, current_cpu_limit)
         suggested[("cpu", "limit")] = cpu_limit
     if mem_ok:
         suggested[("memory", "request")] = max(s.memory_floor_mi, _ceil(refs[("memory", "request")] * (1 + m)))
@@ -255,22 +288,39 @@ def _container(name, pods, col, s, header):
         sugg = suggested.get(key) if data_ok else None
         ref = refs[key] if data_ok else None
         ctx = {"settings": s, "coverage": coverage, "history_hours": history_hours,
-               "override": None, "status": None, "raised_to_request": False, "reason": None}
+               "override": None, "status": None, "raised_to_request": False, "reason": None,
+               "partial": partial, "days_used": days_used}
 
         if not data_ok:
             status = "sem_configuracao" if current is None else "dados_insuficientes"
         else:
             status = "sem_configuracao" if current is None else _status(current, sugg, s.tolerance)
             if kind == "limit" and current is not None and res == "cpu" and thr >= s.throttling_threshold:
-                status = "subdimensionado"
                 ctx["reason"] = "throttling"
-                ctx["override"] = (
-                    f"Status definido por throttling: {thr:.1f}% dos períodos de CPU foram limitados "
+                pressure = refs[key] >= CPU_PRESSURE_RATIO * current
+                if pressure:
+                    status = "subdimensionado"  # só é subdimensionado se o uso encosta no teto
+                head = (
+                    f"{'Status definido por throttling' if pressure else 'Alerta de throttling'}: "
+                    f"{thr:.1f}% dos períodos de CPU foram limitados "
                     f"(alerta a partir de {s.throttling_threshold:g}%), mesmo com o consumo médio abaixo do limit. "
-                    f"Sugestão: maior valor entre pico {_fmt(refs[key], UNITS[res])} × (1 + {lm * 100:g}%) "
-                    f"e limit atual {_fmt(current, UNITS[res])} × (1 + {lm * 100:g}%) = {_fmt(sugg, UNITS[res])}. "
-                    f"Enquanto houver throttling, a sugestão sobe em passos de {lm * 100:g}%. Não reduza o limit."
                 )
+                if pressure:
+                    ctx["override"] = (
+                        head
+                        + f"O pico de uso ({_fmt(refs[key], UNITS[res])}) encosta no limit atual "
+                        f"({_fmt(current, UNITS[res])}): sugestão sobe {lm * 100:g}% sobre o limit atual = "
+                        f"{_fmt(sugg, UNITS[res])}. Enquanto o pico ficar acima de {CPU_PRESSURE_RATIO:.0%} do limit, "
+                        f"a sugestão sobe em passos de {lm * 100:g}%. Não reduza o limit."
+                    )
+                else:
+                    ctx["override"] = (
+                        head
+                        + f"O pico de uso ({_fmt(refs[key], UNITS[res])}) fica abaixo de {CPU_PRESSURE_RATIO:.0%} "
+                        f"do limit atual ({_fmt(current, UNITS[res])}): são rajadas curtas, e aumentar o limit não resolve. "
+                        f"Sugestão: {_fmt(sugg, UNITS[res])}, sem aumento por causa do throttling. Investigue os picos curtos (por exemplo, o boot "
+                        f"da aplicação). Não reduza o limit."
+                    )
             if kind == "limit" and current is not None and res == "memory" and oom > 0:
                 status = "subdimensionado"
                 ctx["reason"] = "oom"
@@ -303,7 +353,9 @@ def _container(name, pods, col, s, header):
             "status": status,
             "statusLabel": STATUS_LABELS[status],
             "statusReason": ctx["reason"],
-            "method": method_text(res, kind, s, s.window_days),
+            "method": method_text(res, kind, s, _days_label(days_used)),
+            "daysUsed": round(days_used, 1),
+            "partialWindow": partial,
             "justification": _justification(res, kind, current, ref, sugg, ctx),
         })
 
@@ -331,6 +383,8 @@ def _container(name, pods, col, s, header):
         "name": name,
         "historyHours": round(history_hours, 1),
         "coverage": round(coverage, 3),
+        "daysUsed": round(days_used, 1),
+        "partialWindow": partial,
         "restarts": sum(p["restarts"] for p in stats),
         "oomEvents": oom,
         "throttlingPct": round(thr, 2),
@@ -397,6 +451,9 @@ def _workload(ns, kind, name, containers, col, s):
         "replicas": replicas,
         "historyHours": history,
         "coverage": min(c["coverage"] for c in summaries),
+        "daysUsed": min(c["daysUsed"] for c in summaries),
+        "windowDays": s.window_days,
+        "partialWindow": any(c["partialWindow"] for c in summaries),
         "recent": history < s.window_days * 24,
         "capacity": _capacity(items, replicas),
         "containers": summaries,
@@ -413,6 +470,7 @@ def _quality(workloads, col, s):
         "retentionSufficient": None if retention is None else retention >= s.window_days * 86400,
         "workloads": len(workloads),
         "recentWorkloads": sum(1 for w in workloads if w["recent"]),
+        "partialWindowWorkloads": sum(1 for w in workloads if w["partialWindow"]),
         "gapContainers": sum(1 for c in containers if c["coverage"] < s.min_coverage),
         "withoutConfig": sum(1 for i in items if i["status"] == "sem_configuracao"),
         "insufficientData": sum(1 for i in items if i["status"] == "dados_insuficientes"),
@@ -436,10 +494,16 @@ def analyze(col, s, now):
         if wl:
             workloads.append(wl)
 
+    # dias de métricas que o Prometheus tem de fato: o container com o histórico mais longo na janela.
+    # Abaixo da janela configurada, o Prometheus inteiro tem menos dias (retenção curta ou coleta recente).
+    containers = [c for w in workloads for c in w["containers"]]
+    available = max((c["daysUsed"] for c in containers), default=float(s.window_days))
     return {
         "generatedAt": iso(now),
         "window": {"days": s.window_days, "start": iso(col.window_start),
-                   "end": iso(col.window_end), "stepSeconds": col.step},
+                   "end": iso(col.window_end), "stepSeconds": col.step,
+                   "availableDays": available,
+                   "partial": available < s.window_days},
         "quality": _quality(workloads, col, s),
         "workloads": workloads,
     }
@@ -572,6 +636,6 @@ def export_csv(workloads, snapshot, namespace, filters):
                 _num(i["current"]), _num(i["reference"]), _num(i["suggested"]), _signed(i["adjustment"]),
                 i["statusLabel"], i["method"], win["days"], namespace, filter_text,
                 _date(win["start"]), _date(win["end"]), _date(snapshot["generatedAt"]),
-                i["justification"],
+                i["justification"], _num(i["daysUsed"]),
             ])
     return buf.getvalue()

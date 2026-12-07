@@ -3,23 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
   <title>Resource Advisor</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="topbar-row">
+    <div class="brand-block">
       <a class="brand" href="#/">
-        <img class="brand-logo" src="assets/dxc-technology.png" alt="DXC Technology" width="150" height="84">
-        <span>Resource Advisor</span>
+        <span class="brand-mark" aria-hidden="true">RA</span>
+        <span class="brand-title">Resource Advisor</span>
       </a>
-      <nav class="tabs" aria-label="Seções">
-        <a href="#/" data-tab="visao">Visão geral</a>
-        <a href="#/admin" data-tab="admin">Fórmula</a>
-      </nav>
+      <nav id="crumbs" class="crumbs" aria-label="Navegação"></nav>
     </div>
-    <nav id="crumbs" class="crumbs" aria-label="Navegação"></nav>
+    <nav class="tabs" aria-label="Seções">
+      <a href="#/" data-tab="visao">Visão geral</a>
+      <a href="#/nodes" data-tab="nodes">Nodes</a>
+      <a href="#/admin" data-tab="admin">Fórmula</a>
+    </nav>
   </header>
+  <div id="chips" class="chips"></div>
   <div id="banner" class="banner" role="alert" hidden></div>
   <main id="app" class="container" aria-live="polite">
     <p class="muted">Carregando…</p>

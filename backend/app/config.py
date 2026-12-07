@@ -2,6 +2,10 @@
 import os
 from dataclasses import dataclass
 
+# Boa prática do time: os pisos de CPU são mínimos fixos. A variável de ambiente só pode elevá-los.
+CPU_REQUEST_FLOOR_MIN_M = 100
+CPU_LIMIT_FLOOR_MIN_M = 250
+
 
 def _env(name, default=None):
     value = os.environ.get(name)
@@ -71,9 +75,9 @@ class Settings:
             min_history_hours=float(_env("MIN_HISTORY_HOURS", "24")),
             cache_ttl=float(_env("CACHE_TTL_SECONDS", "300")),
             excluded_namespaces=tuple(n.strip() for n in excluded.split(",") if n.strip()),
-            cpu_floor_m=int(_env("CPU_FLOOR_MILLICORES", "100")),
+            cpu_floor_m=max(CPU_REQUEST_FLOOR_MIN_M, int(_env("CPU_FLOOR_MILLICORES", str(CPU_REQUEST_FLOOR_MIN_M)))),
             memory_floor_mi=int(_env("MEMORY_FLOOR_MI", "32")),
-            cpu_limit_floor_m=int(_env("CPU_LIMIT_FLOOR_MILLICORES", "250")),
+            cpu_limit_floor_m=max(CPU_LIMIT_FLOOR_MIN_M, int(_env("CPU_LIMIT_FLOOR_MILLICORES", str(CPU_LIMIT_FLOOR_MIN_M)))),
             admin_user=_env("ADMIN_USER", "passuser"),
             admin_secret=_env("ADMIN_SECRET", "resource-advisor-admin"),
             admin_file=_env("ADMIN_FILE"),

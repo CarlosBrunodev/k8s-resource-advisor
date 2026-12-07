@@ -7,6 +7,7 @@ services:
       - "${PROM_PORT:-9090}:9090"
     environment:
       FAKE_RETENTION: "${FAKE_RETENTION:-15d}"
+      FAKE_HISTORY_DAYS: "${FAKE_HISTORY_DAYS:-}"  # ex.: 5 = Prometheus com só 5 dias de métricas
 
   backend:
     build: ./backend

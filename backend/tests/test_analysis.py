@@ -98,10 +98,51 @@ class RecommendationTests(unittest.TestCase):
         self.assertEqual(cpu_req["status"], "dados_insuficientes")
         self.assertIsNone(cpu_req["suggested"])
         self.assertIn("histórico", cpu_req["justification"])
+        self.assertFalse(cpu_req["partialWindow"])  # sem cálculo, sem aviso de janela parcial
+        self.assertNotIn("Calculado com apenas", cpu_req["justification"])
+
+    def test_partial_window_uses_available_days_and_warns(self):
+        fake = base_fake()
+        fake.pods[0]["first"] = NOW - 5 * DAY   # o Prometheus só tem 5 dos 7 dias
+        snap, _ = run(fake)
+        wl = snap["workloads"][0]
+        cpu_req = item(wl, "app", "cpu", "request")
+        self.assertEqual(cpu_req["status"], "subdimensionado")  # antes: dados insuficientes (5/7 < 80%)
+        self.assertEqual(cpu_req["suggested"], 240)
+        self.assertTrue(cpu_req["partialWindow"])
+        self.assertEqual(cpu_req["daysUsed"], 5.0)
+        self.assertTrue(cpu_req["method"].startswith("5 d"))
+        self.assertIn("Calculado com apenas 5 dia(s)", cpu_req["justification"])
+        self.assertIn("janela configurada: 7 dias", cpu_req["justification"])
+        self.assertEqual(wl["coverage"], 1.0)
+        self.assertTrue(wl["partialWindow"])
+        self.assertEqual(snap["window"]["availableDays"], 5.0)
+        self.assertTrue(snap["window"]["partial"])
+        self.assertEqual(snap["quality"]["partialWindowWorkloads"], 1)
+
+    def test_full_window_has_no_partial_warning(self):
+        snap, _ = run(base_fake())
+        wl = snap["workloads"][0]
+        cpu_req = item(wl, "app", "cpu", "request")
+        self.assertFalse(cpu_req["partialWindow"])
+        self.assertEqual(cpu_req["daysUsed"], 7.0)
+        self.assertNotIn("Calculado com apenas", cpu_req["justification"])
+        self.assertFalse(snap["window"]["partial"])
+        self.assertEqual(snap["window"]["availableDays"], 7.0)
+
+    def test_gap_inside_available_days_is_still_insufficient(self):
+        fake = base_fake()
+        fake.add_pod("shop", "api-7d9f8b6c5d-x2", rs="api-7d9f8b6c5d", cpu=0.2, mem=300 * MIB,
+                     req_cpu=0.1, req_mem=256 * MIB, first=NOW - 7 * DAY, last=NOW - 6.5 * DAY)
+        fake.pods[0]["first"] = NOW - 2 * DAY  # dados de 7 a 6,5 dias atrás e dos últimos 2 dias
+        snap, _ = run(fake)
+        wl = snap["workloads"][0]
+        self.assertFalse(wl["partialWindow"])   # há amostra no início da janela: a lacuna fica no meio
+        self.assertEqual(item(wl, "app", "cpu", "request")["status"], "dados_insuficientes")
 
     def test_cpu_throttling_marks_limit_as_under_sized(self):
         fake = base_fake()
-        fake.pods[0]["lim_cpu"] = 0.5
+        fake.pods[0]["lim_cpu"] = 0.25         # consumo 200m = 80% do teto: há pressão real
         fake.pods[0]["throttle"] = 0.2
         snap, _ = run(fake)
         cpu_lim = item(snap["workloads"][0], "app", "cpu", "limit")
@@ -110,14 +151,26 @@ class RecommendationTests(unittest.TestCase):
         self.assertIn("Status definido por throttling", cpu_lim["justification"])
         self.assertIn("P99", cpu_lim["method"])
 
-    def test_throttling_steps_up_from_current_limit(self):
+    def test_throttling_steps_up_when_usage_reaches_the_limit(self):
         fake = base_fake()
-        fake.pods[0]["lim_cpu"] = 0.5          # limit atual 500m, consumo constante 200m
+        fake.pods[0]["lim_cpu"] = 0.25         # limit atual 250m, consumo constante 200m = 80% do teto
         fake.pods[0]["throttle"] = 0.2
         snap, _ = run(fake)
         cpu_lim = item(snap["workloads"][0], "app", "cpu", "limit")
-        self.assertEqual(cpu_lim["suggested"], 600)   # 500m × 1,2, acima do P99 (240m)
-        self.assertEqual(cpu_lim["adjustment"], 100)
+        self.assertEqual(cpu_lim["suggested"], 300)   # 250m × 1,2
+        self.assertEqual(cpu_lim["adjustment"], 50)
+
+    def test_throttling_without_usage_pressure_does_not_grow_the_limit(self):
+        fake = base_fake()
+        fake.pods[0]["lim_cpu"] = 0.5          # limit atual 500m, consumo constante 200m = 40% do teto
+        fake.pods[0]["throttle"] = 0.2
+        snap, _ = run(fake)
+        cpu_lim = item(snap["workloads"][0], "app", "cpu", "limit")
+        self.assertEqual(cpu_lim["suggested"], 500)   # mantém o limit atual, sem subir
+        self.assertEqual(cpu_lim["adjustment"], 0)
+        self.assertEqual(cpu_lim["status"], "adequado")  # sugestão igual ao atual: não é subdimensionado
+        self.assertEqual(cpu_lim["statusReason"], "throttling")
+        self.assertIn("aumentar o limit não resolve", cpu_lim["justification"])
 
     def test_throttling_uses_p99_when_it_is_higher_than_the_step(self):
         fake = base_fake()
@@ -191,10 +244,10 @@ class ExportAndFilterTests(unittest.TestCase):
     def test_filters_and_csv_scope(self):
         fake = base_fake()
         fake.add_rs("shop", "web-ccccc3333", "web")
-        # web: consumo 100m/100Mi com request e limit de 120m/120Mi → tudo adequado
+        # web: consumo 100m/100Mi com request 120m/120Mi e limit 250m (piso de CPU)/120Mi → tudo adequado
         fake.add_pod("shop", "web-ccccc3333-z", deployment="web", rs="web-ccccc3333",
                      cpu=0.1, mem=100 * MIB, req_cpu=0.12, req_mem=120 * MIB,
-                     lim_cpu=0.12, lim_mem=120 * MIB)
+                     lim_cpu=0.25, lim_mem=120 * MIB)
         snap, _ = run(fake)
         only_desvio = filter_workloads(snap, "shop", status="desvio")
         self.assertEqual([w["name"] for w in only_desvio], ["api"])
@@ -212,6 +265,7 @@ class ExportAndFilterTests(unittest.TestCase):
         self.assertEqual(row["Ajuste"], "+140.0")
         self.assertEqual(row["Workload"], "api")  # repetido em cada linha
         self.assertIn("status=desvio", row["Filtros"])
+        self.assertEqual(row["Dias considerados"], "7.0")
         # sem filtros reais, o padrão de ordenação não aparece como filtro
         plain = list(csv.reader(io.StringIO(export_csv(only_desvio, snap, "shop", {"sort": "ajuste"}))))
         self.assertEqual(plain[1][13], "sem filtros")

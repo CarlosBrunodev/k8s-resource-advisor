@@ -10,7 +10,10 @@ com séries sintéticas e determinísticas para cenários conhecidos:
   shop/oom-app     limit de memória 256Mi e OOMKilled              -> subdimensionado (OOM)
   shop/recent-app  pod criado há 6 h                               -> dados insuficientes
   payments/ledger  2 réplicas + pod antigo recriado; request de CPU mudou 2 dias atrás
-  payments/reports lacuna de coleta de 2,5 dias                    -> dados insuficientes
+  payments/reports lacuna de coleta de 4 dias no meio da janela   -> dados insuficientes
+  payments/billing pod criado há 5 dias (janela parcial)          -> analisado com 5 dias + aviso
+
+FAKE_HISTORY_DAYS=N simula um Prometheus que só tem N dias de métricas (todas as séries começam ali).
   payments/gateway request de memória muito acima do consumo       -> superdimensionado
 """
 import json
@@ -25,6 +28,7 @@ from urllib.parse import parse_qs, urlsplit
 MIB = 1024 * 1024
 DAY = 86400
 RETENTION = os.environ.get("FAKE_RETENTION", "15d")
+HISTORY_DAYS = float(os.environ.get("FAKE_HISTORY_DAYS") or 0)  # 0 = sem limite
 PORT = int(os.environ.get("PORT", "9090"))
 
 # ages em segundos atrás; first_age None = existia antes da janela; last_age 0 = ainda existe
@@ -47,7 +51,9 @@ WORKLOADS = [
          recreated=[dict(gen=1, idx=9, first_age=4 * DAY, last_age=3 * DAY)]),
     dict(ns="payments", kind="Deployment", name="reports", replicas=1, cpu=0.1, mem=200 * MIB,
          req_cpu=0.2, req_mem=256 * MIB, lim_cpu=0.5, lim_mem=512 * MIB,
-         gap=(7 * DAY, 2 * DAY)),
+         gap=(6 * DAY, 2 * DAY)),
+    dict(ns="payments", kind="Deployment", name="billing", replicas=1, cpu=0.3, mem=250 * MIB,
+         req_cpu=0.15, req_mem=256 * MIB, lim_cpu=0.6, lim_mem=512 * MIB, first_age=5 * DAY),
     dict(ns="payments", kind="Deployment", name="gateway", replicas=1, cpu=0.4, mem=300 * MIB,
          req_cpu=0.1, req_mem=512 * MIB, lim_cpu=0.8, lim_mem=1024 * MIB),
 ]
@@ -103,6 +109,8 @@ def _grid(start, end, step):
 
 def _alive(p, t, now):
     lo = -math.inf if p["first_age"] is None else now - p["first_age"]
+    if HISTORY_DAYS:
+        lo = max(lo, now - HISTORY_DAYS * DAY)
     hi = math.inf if p["last_age"] == 0 else now - p["last_age"]
     w = p["workload"]
     if "gap" in w:

@@ -53,6 +53,18 @@ const fmtDay = (sec) => new Date(sec * 1000).toLocaleString("pt-BR", {
   day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
 });
 const fmtPct = (r) => `${Math.round(r * 100)}%`;
+const fmtDays = (d) => String(Math.round(d * 10) / 10).replace(".", ",");
+/* janela parcial: o Prometheus não tinha a janela inteira e o cálculo usou só os dias disponíveis */
+const partialWindowNote = (days, windowDays) => `Calculado com apenas ${fmtDays(days)} dia(s) de métricas `
+  + `disponíveis (janela configurada: ${windowDays} dias).`;
+const windowCallout = (win) => (win && win.partial
+  ? `<p class="callout" role="note"><strong>Janela parcial.</strong> O Prometheus tem apenas ${fmtDays(win.availableDays)}
+     dia(s) de métricas, menos que a janela configurada de ${win.days} dias. As recomendações foram calculadas com
+     os dias disponíveis.</p>`
+  : "");
+const windowChip = (win) => (win.partial
+  ? `<span class="chip chip-warn">Janela: ${fmtDays(win.availableDays)} de ${win.days} dias</span>`
+  : `<span class="chip">Janela: ${win.days} dias</span>`);
 
 function toQuery(obj) {
   const p = new URLSearchParams();
@@ -67,6 +79,7 @@ const options = (list, selected) => list.map(
 
 /* ---------- cabeçalho, banner e erros ---------- */
 function setCrumbs(html) { $("#crumbs").innerHTML = html; }
+function setChips(html) { $("#chips").innerHTML = html; }
 
 function showBanner(meta) {
   const el = $("#banner");
@@ -93,7 +106,7 @@ async function api(path) {
 /* Página inicial neutra: todos os namespaces no mesmo formato. Status e ajustes aparecem só ao abrir um namespace. */
 function overviewRow(n, maxWorkloads) {
   return `
-    <tr>
+    <tr data-ns="${esc(n.name)}">
       <td><a href="#/ns/${enc(n.name)}">${esc(n.name)}</a></td>
       <td class="bar-cell" aria-hidden="true"><span class="bar-track"><span class="bar" data-w="${pct(n.workloads, maxWorkloads)}"></span></span></td>
       <td class="num">${n.workloads}</td>
@@ -105,6 +118,7 @@ async function renderOverview() {
   // nodes é independente dos workloads: se a consulta falhar, a visão geral continua e o tile mostra "indisponível"
   const [data, nodesData] = await Promise.all([api("api/overview"), api("api/nodes").catch(() => null)]);
   setCrumbs("");
+  setChips(windowChip(data.window));
   const workersTile = nodesData
     ? `<a class="stat stat-link" href="#/nodes"><span class="stat-label">Workers (nodes)</span>
          <span class="stat-value">${nodesData.summary.workers}</span>
@@ -120,14 +134,27 @@ async function renderOverview() {
   const maxWorkloads = Math.max(0, ...namespaces.map((n) => n.workloads));
   const rows = namespaces.map((n) => overviewRow(n, maxWorkloads)).join("");
   return `
-    <h1>Namespaces</h1>
-    <p class="muted">Clique em um namespace para ver os workloads e as recomendações.</p>
+    <header class="page-head">
+      <div>
+        <h1>Namespaces</h1>
+        <p class="muted">Clique em um namespace para ver os workloads e as recomendações.</p>
+      </div>
+    </header>
+    ${windowCallout(data.window)}
     <section class="summary">
       <div class="stat"><span class="stat-label">Namespaces</span><span class="stat-value">${namespaces.length}</span></div>
       <div class="stat"><span class="stat-label">Workloads analisados</span><span class="stat-value">${totalWorkloads}</span></div>
-      <div class="stat"><span class="stat-label">Janela de análise</span><span class="stat-value">${data.window.days} dias</span></div>
+      <div class="stat"><span class="stat-label">Janela de análise</span>${data.window.partial
+        ? `<span class="stat-value">${fmtDays(data.window.availableDays)} dias</span>
+           <span class="muted small">de ${data.window.days} configurados</span>`
+        : `<span class="stat-value">${data.window.days} dias</span>`}</div>
       ${workersTile}
     </section>
+    <div class="toolbar">
+      <h2>Namespaces com workloads</h2>
+      <label class="search"><span class="sr-only">Buscar namespace</span>
+        <input id="ns-search" type="search" placeholder="Buscar namespace"></label>
+    </div>
     <div class="table-wrap">
       <table class="grid">
         <thead>
@@ -141,6 +168,7 @@ async function renderOverview() {
       <ul class="quality">
         <li>Retenção do Prometheus: ${esc(retention)}</li>
         <li>Workloads analisados: ${q.workloads}. Recentes (histórico menor que a janela): ${q.recentWorkloads}.</li>
+        <li>Workloads calculados com menos dias que a janela (janela parcial): ${q.partialWindowWorkloads ?? 0}.</li>
         <li>Containers com lacunas de coleta: ${q.gapContainers}.</li>
         <li>Itens sem configuração: ${q.withoutConfig}. Com dados insuficientes: ${q.insufficientData}.</li>
         <li>Containers com throttling de CPU: ${q.throttledContainers}. Com OOMKilled: ${q.oomContainers}.</li>
@@ -200,6 +228,7 @@ async function renderNodes() {
   const data = await api("api/nodes");
   setCrumbs(`<a href="#/">Visão geral</a> / <strong>Nodes</strong>`);
   const s = data.summary;
+  setChips(`<span class="chip">Workers: ${s.workers}</span><span class="chip">Prontos: ${s.ready}</span>`);
   const balance = s.balanced == null ? "—" : s.balanced ? "Equilibrado" : "Desbalanceado";
   const spread = s.spreadPct == null ? "" : ` (diferença de ${fmtPctBr(s.spreadPct)} entre o mais e o menos carregado)`;
   const stale = data.meta && data.meta.stale ? `<p class="warn">Dados desatualizados: ${esc(data.meta.error)}</p>` : "";
@@ -307,6 +336,7 @@ async function renderNamespace(ns, qs) {
   const query = toQuery(filters);
   const data = await api(`api/namespaces/${enc(ns)}?${query}`);
   setCrumbs(`<a href="#/">Visão geral</a> / <strong>${esc(ns)}</strong>`);
+  if (data.window) setChips(windowChip(data.window));
   const t = data.totals;
   const suffix = query ? `?${query}` : "";
 
@@ -315,7 +345,10 @@ async function renderNamespace(ns, qs) {
     return `
       <tr>
         <td><a href="#/ns/${enc(ns)}/w/${enc(w.kind)}/${enc(w.name)}${suffix}">${esc(w.name)}</a>
-            <div class="muted small">${esc(w.kind)}</div></td>
+            <div class="muted small">${esc(w.kind)}</div>
+            ${w.partialWindow && !(data.window && data.window.partial)
+              ? `<div class="warn" title="${esc(partialWindowNote(w.daysUsed, w.windowDays))}">Apenas ${fmtDays(w.daysUsed)} de ${w.windowDays} dias</div>`
+              : ""}</td>
         <td>${badge(w.status)}</td>
         <td class="num">${w.replicas}</td>
         <td>${top ? `${esc(top.label)} <strong>${fmtAdj(top.adjustment, top.unit)}</strong>` : "—"}</td>
@@ -332,6 +365,7 @@ async function renderNamespace(ns, qs) {
       </div>
       <a class="button secondary" href="api/namespaces/${enc(ns)}/export.csv${suffix}" download>Exportar CSV</a>
     </header>
+    ${windowCallout(data.window)}
 
     <form id="filters" class="filters" role="search">
       <label>Buscar workload
@@ -542,6 +576,22 @@ function applyButtons(ci) {
         só nos pods atuais e some quando eles são recriados.</p>`;
 }
 
+/* sinais: um cartão por recurso, com o status e o motivo, ao lado dos gráficos */
+function signalsPanel(c) {
+  const items = c.items.map((it) => `
+    <li class="signal ${(STATUS[it.status] || {}).cls || "neutral"}">
+      <div class="signal-head"><span>${esc(it.label)}</span>${badge(it.status)}</div>
+      <p class="muted small">Atual ${fmtVal(it.current, it.unit)} · sugerido ${fmtVal(it.suggested, it.unit)}</p>
+      ${reasonNote(it)}
+    </li>`).join("");
+  return `
+    <aside class="side-panel" aria-label="Sinais do container ${esc(c.name)}">
+      <h3>Sinais</h3>
+      <ul class="signals">${items || '<li class="muted small">Sem itens configurados.</li>'}</ul>
+      <p class="muted small">Reinícios: ${c.restarts}. OOMKilled no período: ${c.oomEvents}.</p>
+    </aside>`;
+}
+
 function containerSection(c, ci, charts) {
   const chart = charts.find((x) => x.container === c.name) || { cpu: { consumption: [] }, memory: { consumption: [] } };
   const rows = c.items.map((it, idx) => itemRow(c, it, `row-${ci}-${idx}`)).join("");
@@ -549,8 +599,15 @@ function containerSection(c, ci, charts) {
     <section class="panel" aria-label="Container ${esc(c.name)}">
       <header class="panel-head">
         <h2>Container <code>${esc(c.name)}</code></h2>
-        <span class="muted small">Reinícios: ${c.restarts}; OOMKilled no período: ${c.oomEvents} intervalo(s); throttling de CPU: ${c.throttlingPct.toFixed(1).replace(".", ",")}%</span>
+        <span class="muted small">Throttling de CPU: ${c.throttlingPct.toFixed(1).replace(".", ",")}%</span>
       </header>
+      <div class="split">
+        <div class="charts">
+          ${chartBlock("CPU (m)", chartSeries(c, "cpu", chart.cpu.consumption), "m")}
+          ${chartBlock("Memória (Mi)", chartSeries(c, "memory", chart.memory.consumption), "Mi")}
+        </div>
+        ${signalsPanel(c)}
+      </div>
       <div class="table-wrap">
         <table class="grid">
           <thead>
@@ -567,10 +624,6 @@ function containerSection(c, ci, charts) {
         <span><i class="key-cur"></i>Atual</span>
         <span><i class="key-sug"></i>Sugerido</span>
         <span>Selecione uma linha para ver a justificativa e o histórico.</span>
-      </div>
-      <div class="charts">
-        ${chartBlock("CPU (m)", chartSeries(c, "cpu", chart.cpu.consumption), "m")}
-        ${chartBlock("Memória (Mi)", chartSeries(c, "memory", chart.memory.consumption), "Mi")}
       </div>
       <h3>Réplicas</h3>
       ${podsTable(c.pods)}
@@ -589,6 +642,7 @@ async function renderDetail(ns, kind, name, qs) {
   detailCtx = { ns, kind, name, workload: w, writes: !!data.writes, adminUser: data.adminUser };
   const back = `#/ns/${enc(ns)}${qs ? `?${qs}` : ""}`;
   setCrumbs(`<a href="#/">Visão geral</a> / <a href="${back}">${esc(ns)}</a> / <strong>${esc(name)}</strong>`);
+  setChips(`<span class="chip">Namespace: ${esc(ns)}</span><span class="chip">${esc(w.kind)}</span>`);
   return `
     <a class="back" href="${back}">Voltar para ${esc(ns)}</a>
     <header class="page-head">
@@ -598,13 +652,18 @@ async function renderDetail(ns, kind, name, qs) {
       </div>
       ${badge(w.status)}
     </header>
+    ${w.partialWindow ? `<p class="callout" role="note"><strong>Janela parcial.</strong>
+      ${esc(partialWindowNote(w.daysUsed, w.windowDays))} As recomendações valem para esse período: revise de novo
+      quando o histórico completar a janela.</p>` : ""}
     <section class="cards">
       <div class="card static"><h3>Réplicas ativas</h3><p class="big">${w.replicas}</p></div>
       <div class="card static">
         <h3>Histórico disponível</h3>
         <p class="big">${Math.round(w.historyHours)} h</p>
-        ${w.recent ? '<p class="warn">Workload recente: histórico menor que a janela analisada.</p>' : ""}
+        ${w.recent && !w.partialWindow ? '<p class="warn">Workload recente: histórico menor que a janela analisada.</p>' : ""}
       </div>
+      ${w.partialWindow ? `<div class="card static"><h3>Dias considerados</h3>
+        <p class="big">${fmtDays(w.daysUsed)} de ${w.windowDays}</p></div>` : ""}
       <div class="card static"><h3>Cobertura da coleta</h3><p class="big">${fmtPct(w.coverage)}</p></div>
     </section>
     ${w.containers.map((c, ci) => containerSection(c, ci, data.charts)).join("")}`;
@@ -782,7 +841,7 @@ async function saveFormula(form) {
 }
 
 function setTabs(path) {
-  const active = path === "/admin" ? "admin" : "visao";
+  const active = path === "/admin" ? "admin" : path.startsWith("/nodes") ? "nodes" : "visao";
   document.querySelectorAll(".tabs a").forEach((a) => {
     if (a.dataset.tab === active) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
@@ -895,6 +954,7 @@ function parseHash() {
 
 async function route() {
   const { path, qs } = parseHash();
+  setChips(""); // cada tela define os próprios chips depois de carregar os dados
   if (path === "/admin") return renderAdmin();
   if (path === "/nodes") return renderNodes();
   let m = path.match(/^\/nodes\/([^/]+)$/);
@@ -987,6 +1047,12 @@ app.addEventListener("input", (ev) => {
   }
   const formula = ev.target.closest("#formula-form");
   if (formula) updatePreview(formula);
+  if (ev.target.id === "ns-search") {
+    const term = ev.target.value.trim().toLowerCase();
+    app.querySelectorAll("tr[data-ns]").forEach((tr) => {
+      tr.hidden = !tr.dataset.ns.toLowerCase().includes(term);
+    });
+  }
 });
 app.addEventListener("reset", (ev) => {
   if (ev.target.id === "formula-form") {

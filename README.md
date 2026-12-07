@@ -47,7 +47,7 @@ k8s/       manifests (Deployments, Services, ConfigMap, exemplo de Secret) em ku
 | `request` sugerido | referência × (1 + 20%), com piso de 100m (CPU) e 32Mi (memória) |
 | `limit` sugerido | CPU: P99 × (1 + 20%), com piso de 250m. Memória: máximo × (1 + 20%). Nunca abaixo do request sugerido |
 | Classificação | compara o atual com o sugerido e aceita ±10% de tolerância |
-| Override de CPU | throttling ≥ 5% no limit → **subdimensionado**; o limit sugerido é o maior valor entre P99 × (1 + 20%) e limit atual × (1 + 20%), ou seja, sobe em passos enquanto houver throttling |
+| Override de CPU | throttling ≥ 5% no limit. Se o pico de uso chega a 80% do limit atual, o status é **subdimensionado** e o limit sugerido é o maior valor entre P99 × (1 + 20%) e limit atual × (1 + 20%), subindo em passos até o pico ficar abaixo de 80%. Se o pico fica abaixo de 80%, o throttling vem de rajadas curtas: o status segue a comparação normal, a sugestão mantém o limit atual e o alerta de throttling aparece como observação |
 | Override de memória | OOMKilled na janela no limit → **subdimensionado** |
 | Dados insuficientes | cobertura < 80% ou histórico < 24 h → sem sugestão |
 | Sem configuração | request ou limit ausente no container |
@@ -79,7 +79,8 @@ Exemplo do enunciado: request de 100m e consumo de referência de 200m com marge
 | `PROMETHEUS_TIMEOUT_SECONDS` / `PROMETHEUS_MAX_CONCURRENCY` | `20` / `4` | Limites de tempo e de concorrência das consultas |
 | `EXCLUDED_NAMESPACES` | `kube-system,kube-public,kube-node-lease` | Namespaces ignorados |
 | `CPU_FLOOR_MILLICORES` / `MEMORY_FLOOR_MI` | `100` / `32` | Pisos das sugestões de request de CPU e de request de memória |
-| `CPU_LIMIT_FLOOR_MILLICORES` | `250` | Piso do limit de CPU sugerido (boa prática: nunca sugerir abaixo disso) |
+| `CPU_LIMIT_FLOOR_MILLICORES` | `250` | Piso do limit de CPU sugerido. Mínimo fixo: a variável só pode elevá-lo |
+| Mínimos de CPU | request `100m`, limit `250m` | Impostos no código: valores menores na configuração são ignorados |
 
 ## Endpoints
 

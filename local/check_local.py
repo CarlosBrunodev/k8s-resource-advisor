@@ -117,6 +117,18 @@ def main():
     check("payments/reports reporta cobertura abaixo de 80%",
           reports and reports["coverage"] < 0.8, f"cobertura={reports and reports['coverage']}")
 
+    billing, _ = workload(api, "payments", "Deployment", "billing")
+    if billing:
+        req = item(billing, "cpu", "request")
+        check("payments/billing (5 dias de dados) é analisado mesmo com janela parcial",
+              req["status"] == "subdimensionado" and req["suggested"] is not None, f"status={req['status']}")
+        check("payments/billing avisa que usou só 5 dias",
+              billing["partialWindow"] is True and round(billing["daysUsed"]) == 5
+              and "Calculado com apenas 5 dia(s)" in req["justification"],
+              f"daysUsed={billing['daysUsed']}")
+    else:
+        check("payments/billing existe", False)
+
     gateway, _ = workload(api, "payments", "Deployment", "gateway")
     check("payments/gateway: request de memória superdimensionado",
           gateway and item(gateway, "memory", "request")["status"] == "superdimensionado")
