@@ -139,8 +139,14 @@ resource_advisor_node_overprovisioned == 1
 ```
 
 O dashboard do Grafana está em [monitoring/grafana/dashboards/resource-advisor.json](monitoring/grafana/dashboards/resource-advisor.json)
-(importável em qualquer Grafana, com seletor de datasource e de namespace). Para o Prometheus do cluster coletar as métricas,
-crie um ServiceMonitor (Prometheus Operator / Rancher Monitoring) apontando para a porta `http` do Service do back-end, no caminho `/metrics`.
+(importável em qualquer Grafana, com seletor de datasource e de namespace). Para detalhar um namespace, use
+[resource-advisor-namespace.json](monitoring/grafana/dashboards/resource-advisor-namespace.json): filtros de namespace, workload e
+container, todos os itens (atual, referência, sugerido e ajuste), sinais por container e a evolução de atual × sugerido no
+tempo, útil para ver o efeito de uma sugestão aplicada. Para o Prometheus do cluster coletar as métricas,
+use o [k8s/servicemonitor.yaml](k8s/servicemonitor.yaml) (Prometheus Operator / Rancher Monitoring), já incluído no `kustomization.yaml`.
+Ele usa `honorLabels: true`: as métricas trazem as labels `namespace` e `container` dos workloads analisados, e sem essa opção
+o Prometheus as substitui pelas do próprio back-end (renomeando as originais para `exported_namespace`/`exported_container`).
+Com outro Prometheus, configure `honor_labels: true` no job de scrape.
 
 ## Fórmula editável (página Fórmula)
 
@@ -171,6 +177,14 @@ Com `ALLOW_CLUSTER_CHANGES=true`, o bloco "Trecho YAML para revisão" de cada co
 O plano sai sempre da análise atual, não do navegador: a requisição só informa o container e o alvo. Antes de confirmar,
 o diálogo mostra o valor atual e o novo, e pede usuário e senha de administrador. Reduzir o limit de memória abaixo do uso
 atual pode causar OOMKill: confira o histórico antes de aplicar.
+
+Depois de aplicar, a tela não espera o `CACHE_TTL_SECONDS`: por 3 minutos o back-end reconsulta só o namespace do
+workload a cada 15 s, e a tela se atualiza sozinha assim que os valores atuais batem com os aplicados. O atraso que sobra é
+o do kube-state-metrics publicar o novo request/limit (o intervalo de scrape dele, em geral 30 a 60 s) e, no patch do
+workload, o tempo do rolling update. Durante o rollout, o valor "Atual" vem do pod mais novo.
+
+Throttling de CPU e OOMKilled continuam pesando enquanto estiverem dentro da janela de análise: um limit recém-aumentado
+pode seguir "Subdimensionado" por esses sinais até os eventos antigos saírem da janela.
 
 Com a flag em `false` (padrão), os botões não aparecem e a API responde 403 para a escrita.
 

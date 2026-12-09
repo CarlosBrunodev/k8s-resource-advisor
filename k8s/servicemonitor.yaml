@@ -1,0 +1,25 @@
+# Coleta do /metrics do back-end pelo Prometheus do cluster (Prometheus Operator / Rancher Monitoring).
+# Exige o CRD monitoring.coreos.com/v1 (instalado pelo Rancher Monitoring). Sem ele, remova este arquivo do kustomization.yaml.
+# O Rancher Monitoring seleciona, por padrão, ServiceMonitors de todos os namespaces. Se o seu Prometheus usar
+# serviceMonitorSelector com labels, adicione essas labels em metadata.labels abaixo.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: resource-advisor-backend
+  labels:
+    app.kubernetes.io/name: resource-advisor
+    app.kubernetes.io/component: backend
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: resource-advisor
+      app.kubernetes.io/component: backend
+  endpoints:
+    - port: http          # porta nomeada do Service resource-advisor-backend (8080)
+      path: /metrics
+      # As métricas descrevem outros workloads e já trazem as labels namespace e container deles.
+      # Sem honorLabels, o Prometheus troca essas labels pelas do target (namespace=resource-advisor,
+      # container=backend) e renomeia as originais para exported_*, o que quebra as consultas do dashboard.
+      honorLabels: true
+      interval: 60s       # as métricas mudam a cada análise (CACHE_TTL_SECONDS, padrão 300 s)
+      scrapeTimeout: 50s  # o primeiro scrape após o cache expirar espera a análise terminar

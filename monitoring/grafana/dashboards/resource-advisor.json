@@ -171,7 +171,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(resource_advisor_namespace_workloads{namespace=~\"$namespace\",status=\"desvio\"})",
+          "expr": "sum(max by (namespace, status) (resource_advisor_namespace_workloads{namespace=~\"$namespace\",status=\"desvio\"})) or vector(0)",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -237,7 +237,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(resource_advisor_namespace_workloads{namespace=~\"$namespace\",status=\"adequado\"})",
+          "expr": "sum(max by (namespace, status) (resource_advisor_namespace_workloads{namespace=~\"$namespace\",status=\"adequado\"})) or vector(0)",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -299,7 +299,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(resource_advisor_namespace_workloads{namespace=~\"$namespace\",status=\"pendente\"})",
+          "expr": "sum(max by (namespace, status) (resource_advisor_namespace_workloads{namespace=~\"$namespace\",status=\"pendente\"})) or vector(0)",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -361,7 +361,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "count(resource_advisor_container_cpu_throttling_ratio{namespace=~\"$namespace\"} >= scalar(resource_advisor_throttling_threshold_ratio)) or vector(0)",
+          "expr": "count(max by (namespace, kind, workload, container) (resource_advisor_container_cpu_throttling_ratio{namespace=~\"$namespace\"}) >= scalar(max(resource_advisor_throttling_threshold_ratio))) or vector(0)",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -427,7 +427,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "count(resource_advisor_container_oom_events{namespace=~\"$namespace\"} > 0) or vector(0)",
+          "expr": "count(max by (namespace, kind, workload, container) (resource_advisor_container_oom_events{namespace=~\"$namespace\"}) > 0) or vector(0)",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -493,7 +493,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "count(resource_advisor_recommendation_status{namespace=~\"$namespace\",status=\"subdimensionado\"} == 1) or vector(0)",
+          "expr": "count(max by (namespace, kind, workload, container, resource, type) (resource_advisor_recommendation_status{namespace=~\"$namespace\",status=\"subdimensionado\"}) == 1) or vector(0)",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -559,7 +559,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "count(resource_advisor_recommendation_status{namespace=~\"$namespace\",status=\"superdimensionado\"} == 1) or vector(0)",
+          "expr": "count(max by (namespace, kind, workload, container, resource, type) (resource_advisor_recommendation_status{namespace=~\"$namespace\",status=\"superdimensionado\"}) == 1) or vector(0)",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -625,7 +625,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_analysis_available_window_seconds / 86400",
+          "expr": "max(resource_advisor_analysis_available_window_seconds) / 86400",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -688,7 +688,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_nodes{status=\"ok\"}",
+          "expr": "max(resource_advisor_nodes{status=\"ok\"})",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -750,7 +750,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(resource_advisor_nodes{status=~\"atencao|sobrecarregado\"})",
+          "expr": "sum(max by (status) (resource_advisor_nodes{status=~\"atencao|sobrecarregado\"}))",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -816,7 +816,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_nodes_overprovisioned",
+          "expr": "max(resource_advisor_nodes_overprovisioned)",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -894,7 +894,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (status) (resource_advisor_namespace_workloads{namespace=~\"$namespace\"})",
+          "expr": "sum by (status) (max by (namespace, status) (resource_advisor_namespace_workloads{namespace=~\"$namespace\"}))",
           "legendFormat": "{{status}}",
           "refId": "A",
           "range": false,
@@ -995,7 +995,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (resource, type, status) (resource_advisor_recommendation_status{namespace=~\"$namespace\",status=~\"subdimensionado|superdimensionado\"})",
+          "expr": "sum by (resource, type, status) (max by (namespace, kind, workload, container, resource, type, status) (resource_advisor_recommendation_status{namespace=~\"$namespace\",status=~\"subdimensionado|superdimensionado\"}))",
           "legendFormat": "{{resource}} {{type}} · {{status}}",
           "refId": "A",
           "range": false,
@@ -1058,7 +1058,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "topk(10, resource_advisor_container_cpu_throttling_ratio{namespace=~\"$namespace\"} > 0)",
+          "expr": "topk(10, max by (namespace, kind, workload, container) (resource_advisor_container_cpu_throttling_ratio{namespace=~\"$namespace\"}) > 0)",
           "legendFormat": "{{namespace}}/{{workload}}/{{container}}",
           "refId": "A",
           "range": false,
@@ -1130,7 +1130,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_resource_current{namespace=~\"$namespace\",resource=\"cpu\"} * on (namespace, kind, workload, container, resource, type) group_left (status) (resource_advisor_recommendation_status{status=~\"subdimensionado|superdimensionado\"} == 1)",
+          "expr": "max by (namespace, kind, workload, container, resource, type) (resource_advisor_resource_current{namespace=~\"$namespace\",resource=\"cpu\"}) * on (namespace, kind, workload, container, resource, type) group_left (status) (max by (namespace, kind, workload, container, resource, type, status) (resource_advisor_recommendation_status{namespace=~\"$namespace\",resource=\"cpu\",status=~\"subdimensionado|superdimensionado\"}) == 1)",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -1142,7 +1142,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_resource_suggested{namespace=~\"$namespace\",resource=\"cpu\"} * on (namespace, kind, workload, container, resource, type) group_left (status) (resource_advisor_recommendation_status{status=~\"subdimensionado|superdimensionado\"} == 1)",
+          "expr": "max by (namespace, kind, workload, container, resource, type) (resource_advisor_resource_suggested{namespace=~\"$namespace\",resource=\"cpu\"}) * on (namespace, kind, workload, container, resource, type) group_left (status) (max by (namespace, kind, workload, container, resource, type, status) (resource_advisor_recommendation_status{namespace=~\"$namespace\",resource=\"cpu\",status=~\"subdimensionado|superdimensionado\"}) == 1)",
           "legendFormat": "",
           "refId": "B",
           "range": false,
@@ -1154,7 +1154,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_resource_adjustment{namespace=~\"$namespace\",resource=\"cpu\"} * on (namespace, kind, workload, container, resource, type) group_left (status) (resource_advisor_recommendation_status{status=~\"subdimensionado|superdimensionado\"} == 1)",
+          "expr": "max by (namespace, kind, workload, container, resource, type) (resource_advisor_resource_adjustment{namespace=~\"$namespace\",resource=\"cpu\"}) * on (namespace, kind, workload, container, resource, type) group_left (status) (max by (namespace, kind, workload, container, resource, type, status) (resource_advisor_recommendation_status{namespace=~\"$namespace\",resource=\"cpu\",status=~\"subdimensionado|superdimensionado\"}) == 1)",
           "legendFormat": "",
           "refId": "C",
           "range": false,
@@ -1346,7 +1346,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_resource_current{namespace=~\"$namespace\",resource=\"memory\"} * on (namespace, kind, workload, container, resource, type) group_left (status) (resource_advisor_recommendation_status{status=~\"subdimensionado|superdimensionado\"} == 1)",
+          "expr": "max by (namespace, kind, workload, container, resource, type) (resource_advisor_resource_current{namespace=~\"$namespace\",resource=\"memory\"}) * on (namespace, kind, workload, container, resource, type) group_left (status) (max by (namespace, kind, workload, container, resource, type, status) (resource_advisor_recommendation_status{namespace=~\"$namespace\",resource=\"memory\",status=~\"subdimensionado|superdimensionado\"}) == 1)",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -1358,7 +1358,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_resource_suggested{namespace=~\"$namespace\",resource=\"memory\"} * on (namespace, kind, workload, container, resource, type) group_left (status) (resource_advisor_recommendation_status{status=~\"subdimensionado|superdimensionado\"} == 1)",
+          "expr": "max by (namespace, kind, workload, container, resource, type) (resource_advisor_resource_suggested{namespace=~\"$namespace\",resource=\"memory\"}) * on (namespace, kind, workload, container, resource, type) group_left (status) (max by (namespace, kind, workload, container, resource, type, status) (resource_advisor_recommendation_status{namespace=~\"$namespace\",resource=\"memory\",status=~\"subdimensionado|superdimensionado\"}) == 1)",
           "legendFormat": "",
           "refId": "B",
           "range": false,
@@ -1370,7 +1370,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_resource_adjustment{namespace=~\"$namespace\",resource=\"memory\"} * on (namespace, kind, workload, container, resource, type) group_left (status) (resource_advisor_recommendation_status{status=~\"subdimensionado|superdimensionado\"} == 1)",
+          "expr": "max by (namespace, kind, workload, container, resource, type) (resource_advisor_resource_adjustment{namespace=~\"$namespace\",resource=\"memory\"}) * on (namespace, kind, workload, container, resource, type) group_left (status) (max by (namespace, kind, workload, container, resource, type, status) (resource_advisor_recommendation_status{namespace=~\"$namespace\",resource=\"memory\",status=~\"subdimensionado|superdimensionado\"}) == 1)",
           "legendFormat": "",
           "refId": "C",
           "range": false,
@@ -1561,7 +1561,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (status) (resource_advisor_namespace_workloads{namespace=~\"$namespace\"})",
+          "expr": "sum by (status) (max by (namespace, status) (resource_advisor_namespace_workloads{namespace=~\"$namespace\"}))",
           "legendFormat": "{{status}}",
           "refId": "A",
           "range": true,
@@ -1659,7 +1659,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_namespace_requests_reclaimable{namespace=~\"$namespace\",resource=\"cpu\"} > 0",
+          "expr": "max by (namespace) (resource_advisor_namespace_requests_reclaimable{namespace=~\"$namespace\",resource=\"cpu\"}) > 0",
           "legendFormat": "{{namespace}} · pode reduzir",
           "refId": "A",
           "range": false,
@@ -1670,7 +1670,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_namespace_requests_missing{namespace=~\"$namespace\",resource=\"cpu\"} > 0",
+          "expr": "max by (namespace) (resource_advisor_namespace_requests_missing{namespace=~\"$namespace\",resource=\"cpu\"}) > 0",
           "legendFormat": "{{namespace}} · falta",
           "refId": "B",
           "range": false,
@@ -1733,7 +1733,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_namespace_requests_reclaimable{namespace=~\"$namespace\",resource=\"memory\"} > 0",
+          "expr": "max by (namespace) (resource_advisor_namespace_requests_reclaimable{namespace=~\"$namespace\",resource=\"memory\"}) > 0",
           "legendFormat": "{{namespace}} · pode reduzir",
           "refId": "A",
           "range": false,
@@ -1744,7 +1744,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_namespace_requests_missing{namespace=~\"$namespace\",resource=\"memory\"} > 0",
+          "expr": "max by (namespace) (resource_advisor_namespace_requests_missing{namespace=~\"$namespace\",resource=\"memory\"}) > 0",
           "legendFormat": "{{namespace}} · falta",
           "refId": "B",
           "range": false,
@@ -1820,7 +1820,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_node_requests_ratio{resource=\"cpu\",role=\"worker\"}",
+          "expr": "max by (node) (resource_advisor_node_requests_ratio{resource=\"cpu\",role=\"worker\"})",
           "legendFormat": "{{node}}",
           "refId": "A",
           "range": false,
@@ -1896,7 +1896,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_node_requests_ratio{resource=\"memory\",role=\"worker\"}",
+          "expr": "max by (node) (resource_advisor_node_requests_ratio{resource=\"memory\",role=\"worker\"})",
           "legendFormat": "{{node}}",
           "refId": "A",
           "range": false,
@@ -1971,7 +1971,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_cluster_requests_ratio",
+          "expr": "max by (resource) (resource_advisor_cluster_requests_ratio)",
           "legendFormat": "{{resource}}",
           "refId": "A",
           "range": false,
@@ -2043,7 +2043,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_node_limits_ratio{resource=\"cpu\",role=\"worker\"}",
+          "expr": "max by (node) (resource_advisor_node_limits_ratio{resource=\"cpu\",role=\"worker\"})",
           "legendFormat": "{{node}} · CPU",
           "refId": "A",
           "range": false,
@@ -2054,7 +2054,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_node_limits_ratio{resource=\"memory\",role=\"worker\"}",
+          "expr": "max by (node) (resource_advisor_node_limits_ratio{resource=\"memory\",role=\"worker\"})",
           "legendFormat": "{{node}} · memória",
           "refId": "B",
           "range": false,
@@ -2125,7 +2125,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_node_status == 1",
+          "expr": "max by (node, role, status) (resource_advisor_node_status) == 1",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -2240,7 +2240,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "resource_advisor_node_overprovisioned == 1",
+          "expr": "max by (node, role) (resource_advisor_node_overprovisioned) == 1",
           "legendFormat": "",
           "refId": "A",
           "range": false,

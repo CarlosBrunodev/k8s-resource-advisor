@@ -7,5 +7,12 @@ global:
 scrape_configs:
   - job_name: resource-advisor
     metrics_path: /metrics
+    # igual ao ServiceMonitor do cluster (k8s/servicemonitor.yaml): as labels do exporter prevalecem
+    honor_labels: true
     static_configs:
       - targets: ["backend:8080"]
+        # simula as labels de target que o Prometheus Operator adiciona no cluster
+        labels:
+          namespace: resource-advisor
+          container: backend
+          pod: resource-advisor-backend-local

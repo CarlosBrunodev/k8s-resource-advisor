@@ -70,7 +70,7 @@ flowchart LR
 |---|---|
 | **Front-end** (`frontend/`) | Interface estática (HTML, CSS e JS sem build). O nginx serve os arquivos e encaminha `/api/` ao back-end. |
 | **Back-end** (`backend/app/`) | Consulta o Prometheus, calcula as recomendações e expõe a API. |
-| **Cache** (`service.py`) | Guarda o último snapshot por `CACHE_TTL_SECONDS`. Uma única análise por vez; as requisições simultâneas esperam o mesmo resultado. |
+| **Cache** (`service.py`) | Guarda o último snapshot por `CACHE_TTL_SECONDS`. Uma única análise por vez; as requisições simultâneas esperam o mesmo resultado. Após aplicar uma sugestão, o namespace do workload é reconsultado sozinho a cada 15 s por 3 min e os workloads dele são trocados no snapshot. |
 | **Prometheus** | Fonte única dos dados de consumo, requests e limits. O app não acessa o kubelet nem a API do Kubernetes diretamente. |
 
 ### Por que essa divisão

@@ -1,6 +1,7 @@
 """Prometheus simulado, API do Kubernetes simulada e configuração de teste."""
 import base64
 import json
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -32,6 +33,7 @@ class FakeProm:
         self.nodes = []
         self.retention = retention
         self.fail = False
+        self.range_calls = []  # PromQL de cada query_range, para conferir o escopo das coletas
 
     def add_node(self, name, cpu, mem, role="worker", ready=True, unschedulable=False):
         """cpu em cores e mem em bytes (alocável)."""
@@ -60,22 +62,32 @@ class FakeProm:
             t += step
         return points
 
+    @staticmethod
+    def _only(promql):
+        """Namespace fixado na consulta (namespace="x"), ou None quando ela cobre todos."""
+        match = re.search(r'namespace="([^"]+)"', promql)
+        return match.group(1) if match else None
+
     def query_range(self, promql, start, end, step):
         if self.fail:
             raise PrometheusError("Prometheus indisponível (simulado)")
+        self.range_calls.append(promql)
+        only = self._only(promql)
+        pods = [p for p in self.pods if only is None or p["ns"] == only]
         if "kube_replicaset_owner" in promql:
             return [{"metric": {"namespace": ns, "replicaset": rs, "owner_kind": "Deployment",
-                                "owner_name": dep}, "values": []} for ns, rs, dep in self.rs_owners]
+                                "owner_name": dep}, "values": []}
+                    for ns, rs, dep in self.rs_owners if only is None or ns == only]
         if "kube_pod_owner" in promql:
             out = []
-            for p in self.pods:
+            for p in pods:
                 kind, name = ("ReplicaSet", p["rs"]) if p["rs"] else ("StatefulSet", p["deployment"])
                 out.append({"metric": {"namespace": p["ns"], "pod": p["pod"],
                                        "owner_kind": kind, "owner_name": name}, "values": []})
             return out
 
         out = []
-        for p in self.pods:
+        for p in pods:
             points = self._grid(start, end, step, p["first"], p["last"])
             labels = {"namespace": p["ns"], "pod": p["pod"], "container": p["container"]}
 
@@ -107,8 +119,10 @@ class FakeProm:
         if self.fail:
             raise PrometheusError("Prometheus indisponível (simulado)")
         if "kube_pod_container_status_restarts_total" in promql:
+            only = self._only(promql)
             return [{"metric": {"namespace": p["ns"], "pod": p["pod"], "container": p["container"]},
-                     "value": [at, str(p["restarts"])]} for p in self.pods if p["restarts"]]
+                     "value": [at, str(p["restarts"])]} for p in self.pods
+                    if p["restarts"] and (only is None or p["ns"] == only)]
         return self._node_query(promql, at)
 
     def _node_query(self, promql, at):

@@ -941,13 +941,87 @@ async function confirmApply(dlg, target, ci) {
         + failed.map((r) => ` ${r.pod}: ${r.detail}`).join("");
       if (failed.length) status.classList.add("error");
     }
-    status.textContent += " Os números desta tela mudam na próxima coleta.";
+    if (failed.length < body.results.length) {
+      status.textContent += " A tela será atualizada assim que o Prometheus registrar os novos valores.";
+      watchApply({ ns, kind, name }, body.container, body.changes, body.refresh);
+    }
   } catch (err) {
     status.textContent = `Não foi possível aplicar: ${err.message}`;
     status.classList.add("error");
   } finally {
     button.disabled = false;
   }
+}
+
+/* Acompanhamento após aplicar: o back-end reconsulta o namespace a cada intervalSeconds durante watchSeconds.
+   A tela consulta o workload no mesmo ritmo e se redesenha quando os valores atuais batem com os aplicados. */
+let applyWatch = null;
+
+function setWatchNotice(text, done = false) {
+  let el = document.getElementById("apply-watch");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "apply-watch";
+    el.className = "apply-watch";
+    el.setAttribute("role", "status");
+    $("#banner").after(el);
+  }
+  el.classList.toggle("done", done);
+  el.hidden = !text;
+  el.textContent = text || "";
+}
+
+function stopApplyWatch(text, done) {
+  if (applyWatch) clearTimeout(applyWatch.timer);
+  applyWatch = null;
+  setWatchNotice(text, done);
+  if (text) setTimeout(() => { if (!applyWatch) setWatchNotice(""); }, 8000);
+}
+
+/* "250m" / "512Mi" (formato do plano) contra o valor atual do item (m ou Mi) */
+const appliedMatches = (container, changes) => changes.every((ch) => {
+  const kind = ch.field === "requests" ? "request" : "limit";
+  const item = container.items.find((i) => i.resource === ch.resource && i.kind === kind);
+  return item && item.current != null && Math.round(item.current) === parseInt(ch.to, 10);
+});
+
+function watchApply(target, containerName, changes, refresh) {
+  if (applyWatch) clearTimeout(applyWatch.timer);
+  const interval = ((refresh && refresh.intervalSeconds) || 15) * 1000;
+  const deadline = Date.now() + ((refresh && refresh.watchSeconds) || 180) * 1000;
+  const path = `api/namespaces/${enc(target.ns)}/workloads/${enc(target.kind)}/${enc(target.name)}`;
+  const label = `${target.kind} ${target.name}`;
+  const watch = { timer: null };
+  applyWatch = watch;
+  setWatchNotice(`Aguardando o Prometheus registrar os novos valores de ${label}…`);
+
+  const tick = async () => {
+    if (applyWatch !== watch) return;
+    let matched = false;
+    try {
+      const data = await api(path);
+      const c = data.workload.containers.find((x) => x.name === containerName);
+      matched = !!c && appliedMatches(c, changes);
+    } catch (err) {
+      /* falha passageira: tenta de novo no próximo ciclo */
+    }
+    if (applyWatch !== watch) return;
+    const onPage = detailCtx && detailCtx.ns === target.ns && detailCtx.kind === target.kind
+      && detailCtx.name === target.name && parseHash().path.startsWith("/ns/");
+    if (matched) {
+      if (onPage) render();
+      return stopApplyWatch(`${label}: novos valores registrados e análise atualizada.`, true);
+    }
+    if (Date.now() >= deadline) {
+      if (onPage) render();
+      return stopApplyWatch(`${label}: os novos valores ainda não apareceram no Prometheus. `
+        + "Eles entram na próxima análise completa (a cada CACHE_TTL_SECONDS, padrão 5 min).");
+    }
+    const left = Math.ceil((deadline - Date.now()) / 1000);
+    setWatchNotice(`Aguardando o Prometheus registrar os novos valores de ${label}… (até ${left} s)`);
+    watch.timer = setTimeout(tick, interval);
+  };
+  watch.timer = setTimeout(tick, interval);
 }
 
 /* ---------- roteamento ---------- */

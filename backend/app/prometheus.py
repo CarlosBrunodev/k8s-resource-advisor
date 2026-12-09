@@ -117,15 +117,21 @@ def _key(metric):
     return (metric.get("namespace", ""), metric.get("pod", ""), metric.get("container", ""))
 
 
-def collect(client, settings, now):
-    """Executa as consultas do Prometheus e devolve as séries da janela móvel."""
+def collect(client, settings, now, namespace=None):
+    """Executa as consultas do Prometheus e devolve as séries da janela móvel.
+
+    Com namespace, as consultas ficam restritas a ele (reconsulta rápida após aplicar uma sugestão).
+    """
     window_seconds = settings.window_days * 86400
     start, end = now - window_seconds, now
     step = settings.step_seconds or _auto_step(window_seconds)
 
-    base = 'namespace=~".+"'
-    if settings.excluded_namespaces:
-        base += f',namespace!~"{"|".join(settings.excluded_namespaces)}"'
+    if namespace:
+        base = f'namespace="{namespace}"'
+    else:
+        base = 'namespace=~".+"'
+        if settings.excluded_namespaces:
+            base += f',namespace!~"{"|".join(settings.excluded_namespaces)}"'
     ctr = f'{base},container!="",container!="POD",image!=""'
 
     range_queries = {

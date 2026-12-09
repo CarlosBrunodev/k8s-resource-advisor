@@ -98,6 +98,8 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(container["resources"]["limits"]["cpu"], f"{expected[('limit', 'cpu')]}m")
         self.assertEqual(container["resources"]["limits"]["memory"], f"{expected[('limit', 'memory')]}Mi")
         self.assertTrue(all(c["to"] for c in body["changes"]))
+        self.assertEqual(body["refresh"], {"intervalSeconds": 15, "watchSeconds": 180})
+        self.assertIn("shop", self.service._watch)
 
     def test_pods_target_resizes_each_active_replica(self):
         status, body = self.post("/api/namespaces/shop/workloads/Deployment/api/apply",

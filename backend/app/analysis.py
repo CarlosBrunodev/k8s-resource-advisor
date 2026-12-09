@@ -166,9 +166,12 @@ def _config(pods):
                 points.extend(pts)
                 if pts:
                     ts, value = max(pts)
-                    if latest is None or ts > latest[0]:
-                        latest = (ts, value)
-            current[(res, kind)] = round(latest[1] * scale, 1) if latest else None
+                    born = min(pts)[0]
+                    # empate no último instante (rolling update com o pod antigo ainda terminando):
+                    # vale o pod mais novo, que já tem a configuração aplicada
+                    if latest is None or (ts, born) > latest[:2]:
+                        latest = (ts, born, value)
+            current[(res, kind)] = round(latest[2] * scale, 1) if latest else None
             history[f"{res}_{kind}"] = _history(points, scale)
     return current, history
 
@@ -522,6 +525,14 @@ def analyze(col, s, now):
         "quality": _quality(workloads, col, s),
         "workloads": workloads,
     }
+
+
+def splice_namespace(snapshot, partial, namespace, col, s):
+    """Snapshot com os workloads de um namespace trocados pelos de uma análise mais recente só dele."""
+    workloads = [w for w in snapshot["workloads"] if w["namespace"] != namespace]
+    workloads += [w for w in partial["workloads"] if w["namespace"] == namespace]
+    workloads.sort(key=lambda w: (w["namespace"], w["kind"], w["name"]))
+    return {**snapshot, "workloads": workloads, "quality": _quality(workloads, col, s)}
 
 
 # --------------------------------------------------------------------------- visões

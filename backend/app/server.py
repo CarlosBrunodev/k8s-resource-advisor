@@ -114,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
             if match:
                 ns = match.group(1)
                 filters = _filters(params)
-                snap, _, meta = service.snapshot()
+                snap, _, meta = service.snapshot(namespace=ns)
                 self._require_namespace(snap, ns)
                 selected = filter_workloads(snap, ns, **filters)
                 return self._json(200, {"meta": meta, "namespace": ns, "window": snap["window"],
@@ -125,7 +125,7 @@ class Handler(BaseHTTPRequestHandler):
             if match:
                 ns = match.group(1)
                 filters = _filters(params)
-                snap, _, _ = service.snapshot()
+                snap, _, _ = service.snapshot(namespace=ns)
                 self._require_namespace(snap, ns)
                 selected = filter_workloads(snap, ns, **filters)
                 body = export_csv(selected, snap, ns, filters).encode("utf-8-sig")  # BOM para Excel
