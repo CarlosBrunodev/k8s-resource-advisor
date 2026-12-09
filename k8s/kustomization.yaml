@@ -11,10 +11,10 @@ resources:
 images:
   - name: resource-advisor-backend
     newName: carlosbrunodev/k8s-resource-advisor-api
-    newTag: 2.2.6
+    newTag: 2.2.7
   - name: resource-advisor-frontend
     newName: carlosbrunodev/k8s-resource-advisor-frt
-    newTag: 2.2.6
+    newTag: 2.2.7
 labels:
   - pairs:
       app.kubernetes.io/part-of: resource-advisor

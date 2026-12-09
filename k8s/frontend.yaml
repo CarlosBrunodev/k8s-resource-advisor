@@ -24,7 +24,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: frontend
-          image: carlosbrunodev/k8s-resource-advisor-frt:2.2.6
+          image: carlosbrunodev/k8s-resource-advisor-frt:2.2.7
           imagePullPolicy: IfNotPresent
           env:
             - name: BACKEND_URL
