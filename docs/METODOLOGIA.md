@@ -186,7 +186,10 @@ Para cada item (CPU ou memória, request ou limit), o app compara o valor atual 
 
 ```mermaid
 flowchart TD
-    A["Item com dados suficientes?<br/>cobertura ≥ 80% e histórico ≥ 24 h"] -->|não| DI["Dados insuficientes<br/>sem sugestão"]
+    A0["Há amostras de consumo do recurso?"] -->|não| DI["Dados insuficientes<br/>sem sugestão"]
+    A0 -->|sim| A{"Cobertura ≥ 80% e histórico ≥ 24 h?"}
+    A -->|não| AP["Calcula mesmo assim<br/>aviso: amostra pequena, valores podem variar"]
+    AP --> B
     A -->|sim| B{"Existe request ou limit configurado?"}
     B -->|não| SC["Sem configuração<br/>sugestão a partir do consumo"]
     B -->|sim| C{"É limit de CPU com throttling ≥ 5%?"}

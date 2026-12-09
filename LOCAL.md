@@ -29,9 +29,9 @@ Grafana http://localhost:3001/d/resource-advisor (acesso anônimo, só local; tr
 | shop/cache | request e limit próximos do ideal | sem alerta, sem "sem configuração" |
 | shop/batch | throttling ~15% com uso perto do limit de CPU (250m) | limit de CPU subdimensionado por throttling |
 | shop/oom-app | limit de memória 256Mi e OOMKilled | limit de memória subdimensionado por OOMKilled |
-| shop/recent-app | pod criado há 6 h | dados insuficientes, marcado como recente |
+| shop/recent-app | pod criado há 6 h | sugestão calculada com aviso de amostra pequena, marcado como recente |
 | payments/ledger | 2 réplicas, pod antigo recriado, request de CPU mudou há 2 dias | agrupa 2 réplicas, mantém o pod antigo no histórico, registra a mudança |
-| payments/reports | lacuna de coleta de 4 dias no meio da janela | cobertura abaixo de 80%, dados insuficientes |
+| payments/reports | lacuna de coleta de 4 dias no meio da janela | cobertura abaixo de 80%, sugestão com aviso de amostra pequena |
 | payments/billing | pod criado há 5 dias, request CPU 150m para consumo ~300m | analisado com os 5 dias disponíveis, aviso "Calculado com apenas 5 dia(s)", request de CPU subdimensionado |
 
 Para simular um Prometheus que só tem N dias de métricas (todas as séries começam ali), suba com

@@ -36,7 +36,8 @@ const REASON_NOTE = {
   oom: "por OOMKilled: a memória ultrapassou o limit",
 };
 const reasonNote = (it) => (REASON_NOTE[it.statusReason]
-  ? `<div class="muted small reason-note">${esc(REASON_NOTE[it.statusReason])}</div>` : "");
+  ? `<div class="muted small reason-note">${esc(REASON_NOTE[it.statusReason])}</div>` : "")
+  + (it.lowSample ? '<div class="warn small">Amostra pequena: os valores podem variar.</div>' : "");
 const fmtCpu = (v) => (v == null ? "—" : `${Math.round(v)}m`);
 const fmtMem = (v) => {
   if (v == null) return "—";
@@ -169,6 +170,7 @@ async function renderOverview() {
         <li>Retenção do Prometheus: ${esc(retention)}</li>
         <li>Workloads analisados: ${q.workloads}. Recentes (histórico menor que a janela): ${q.recentWorkloads}.</li>
         <li>Workloads calculados com menos dias que a janela (janela parcial): ${q.partialWindowWorkloads ?? 0}.</li>
+        <li>Workloads calculados com amostra pequena (valores podem variar): ${q.lowSampleWorkloads ?? 0}.</li>
         <li>Containers com lacunas de coleta: ${q.gapContainers}.</li>
         <li>Itens sem configuração: ${q.withoutConfig}. Com dados insuficientes: ${q.insufficientData}.</li>
         <li>Containers com throttling de CPU: ${q.throttledContainers}. Com OOMKilled: ${q.oomContainers}.</li>
@@ -655,6 +657,9 @@ async function renderDetail(ns, kind, name, qs) {
     ${w.partialWindow ? `<p class="callout" role="note"><strong>Janela parcial.</strong>
       ${esc(partialWindowNote(w.daysUsed, w.windowDays))} As recomendações valem para esse período: revise de novo
       quando o histórico completar a janela.</p>` : ""}
+    ${w.lowSample ? `<p class="callout" role="note"><strong>Amostra pequena.</strong>
+      Histórico de ${Math.round(w.historyHours)} h e cobertura de ${fmtPct(w.coverage)}: as recomendações foram calculadas
+      com os dados disponíveis e podem variar conforme o histórico crescer. Revise de novo depois de alguns dias.</p>` : ""}
     <section class="cards">
       <div class="card static"><h3>Réplicas ativas</h3><p class="big">${w.replicas}</p></div>
       <div class="card static">

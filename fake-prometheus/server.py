@@ -9,9 +9,9 @@ com séries sintéticas e determinísticas para cenários conhecidos:
   shop/cache       request/limit próximos do ideal                 -> adequado (ou ±1 faixa)
   shop/oom-app     limit de memória 256Mi e OOMKilled              -> subdimensionado (OOM)
   shop/batch       throttling ~15% com uso perto do limit (250m)    -> limit de CPU subdimensionado
-  shop/recent-app  pod criado há 6 h                               -> dados insuficientes
+  shop/recent-app  pod criado há 6 h                               -> sugestão com aviso de amostra pequena
   payments/ledger  2 réplicas + pod antigo recriado; request de CPU mudou 2 dias atrás
-  payments/reports lacuna de coleta de 4 dias no meio da janela   -> dados insuficientes
+  payments/reports lacuna de coleta de 4 dias no meio da janela   -> sugestão com aviso de amostra pequena
   payments/billing pod criado há 5 dias (janela parcial)          -> analisado com 5 dias + aviso
 
 FAKE_HISTORY_DAYS=N simula um Prometheus que só tem N dias de métricas (todas as séries começam ali).

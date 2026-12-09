@@ -89,17 +89,23 @@ class RecommendationTests(unittest.TestCase):
         self.assertEqual(cpu_req["suggested"], 240)
         self.assertIsNone(cpu_req["adjustment"])
 
-    def test_short_history_is_insufficient(self):
+    def test_short_history_still_recommends_with_low_sample_warning(self):
         fake = base_fake()
         fake.pods[0]["first"] = NOW - 2 * 3600
         fake.pods[0]["last"] = NOW
         snap, _ = run(fake)
-        cpu_req = item(snap["workloads"][0], "app", "cpu", "request")
-        self.assertEqual(cpu_req["status"], "dados_insuficientes")
-        self.assertIsNone(cpu_req["suggested"])
-        self.assertIn("histórico", cpu_req["justification"])
-        self.assertFalse(cpu_req["partialWindow"])  # sem cálculo, sem aviso de janela parcial
+        wl = snap["workloads"][0]
+        cpu_req = item(wl, "app", "cpu", "request")
+        self.assertEqual(cpu_req["status"], "subdimensionado")
+        self.assertEqual(cpu_req["suggested"], 240)
+        self.assertTrue(cpu_req["lowSample"])
+        self.assertIn("Amostra pequena", cpu_req["justification"])
+        self.assertIn("podem variar", cpu_req["justification"])
+        self.assertFalse(cpu_req["partialWindow"])  # o aviso de amostra pequena substitui o de janela parcial
         self.assertNotIn("Calculado com apenas", cpu_req["justification"])
+        self.assertTrue(wl["lowSample"])
+        self.assertEqual(snap["quality"]["lowSampleWorkloads"], 1)
+        self.assertEqual(snap["quality"]["insufficientData"], 0)
 
     def test_partial_window_uses_available_days_and_warns(self):
         fake = base_fake()
@@ -125,12 +131,14 @@ class RecommendationTests(unittest.TestCase):
         wl = snap["workloads"][0]
         cpu_req = item(wl, "app", "cpu", "request")
         self.assertFalse(cpu_req["partialWindow"])
+        self.assertFalse(cpu_req["lowSample"])
+        self.assertNotIn("Amostra pequena", cpu_req["justification"])
         self.assertEqual(cpu_req["daysUsed"], 7.0)
         self.assertNotIn("Calculado com apenas", cpu_req["justification"])
         self.assertFalse(snap["window"]["partial"])
         self.assertEqual(snap["window"]["availableDays"], 7.0)
 
-    def test_gap_inside_available_days_is_still_insufficient(self):
+    def test_gap_inside_available_days_recommends_with_low_sample_warning(self):
         fake = base_fake()
         fake.add_pod("shop", "api-7d9f8b6c5d-x2", rs="api-7d9f8b6c5d", cpu=0.2, mem=300 * MIB,
                      req_cpu=0.1, req_mem=256 * MIB, first=NOW - 7 * DAY, last=NOW - 6.5 * DAY)
@@ -138,7 +146,10 @@ class RecommendationTests(unittest.TestCase):
         snap, _ = run(fake)
         wl = snap["workloads"][0]
         self.assertFalse(wl["partialWindow"])   # há amostra no início da janela: a lacuna fica no meio
-        self.assertEqual(item(wl, "app", "cpu", "request")["status"], "dados_insuficientes")
+        cpu_req = item(wl, "app", "cpu", "request")
+        self.assertIsNotNone(cpu_req["suggested"])
+        self.assertTrue(cpu_req["lowSample"])
+        self.assertIn("Amostra pequena", cpu_req["justification"])
 
     def test_cpu_throttling_marks_limit_as_under_sized(self):
         fake = base_fake()

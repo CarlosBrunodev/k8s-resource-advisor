@@ -105,6 +105,9 @@ def _workload_metrics(reg, snap, settings, meta):
     reg.gauge("containers_oom_killed", "Containers com OOMKilled na janela.")(q["oomContainers"])
     reg.gauge("workloads_partial_window",
               "Workloads calculados com menos dias que a janela configurada.")(q.get("partialWindowWorkloads", 0))
+    reg.gauge("workloads_low_sample",
+              "Workloads com recomendação calculada sobre amostra pequena (histórico ou cobertura abaixo do mínimo).")(
+        q.get("lowSampleWorkloads", 0))
     reg.gauge("items_insufficient_data", "Itens sem dados suficientes para recomendar.")(q["insufficientData"])
     reg.gauge("items_without_config", "Itens sem request ou limit configurado.")(q["withoutConfig"])
 

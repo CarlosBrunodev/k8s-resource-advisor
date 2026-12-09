@@ -192,7 +192,16 @@ def _justification(res, kind, current, ref, sugg, ctx):
     text = _base_justification(res, kind, current, ref, sugg, ctx)
     if ctx["partial"] and sugg is not None:
         text += _partial_note(ctx)
+    if ctx["low_sample"] and sugg is not None:
+        text += _low_sample_note(ctx)
     return text
+
+
+def _low_sample_note(ctx):
+    s = ctx["settings"]
+    return (f" Amostra pequena: histórico de {ctx['history_hours']:.0f} h (recomendado ≥ {s.min_history_hours:g} h) "
+            f"e cobertura de {ctx['coverage'] * 100:.0f}% (recomendado ≥ {s.min_coverage * 100:.0f}%). "
+            "Os valores podem variar conforme o histórico crescer.")
 
 
 def _base_justification(res, kind, current, ref, sugg, ctx):
@@ -244,10 +253,12 @@ def _container(name, pods, col, s, header):
     # cobertura = instantes da janela efetiva com amostra de ao menos um pod (recriações contam, lacunas não)
     window_steps = (col.window_end - effective_start) / col.step + 1
     coverage = min(1.0, len(observed) / window_steps)
-    enough = coverage >= s.min_coverage and history_hours >= s.min_history_hours
-    partial = partial and enough  # o aviso só vale quando houve cálculo; sem dados, o status já é insuficiente
-    cpu_ok = enough and any(p["cpuRef"] is not None for p in stats)
-    mem_ok = enough and any(p["memRef"] is not None for p in stats)
+    # abaixo dos mínimos (histórico curto ou cobertura baixa) a sugestão é calculada mesmo assim,
+    # com o aviso de amostra pequena: os valores podem mudar quando o histórico crescer
+    low_sample = coverage < s.min_coverage or history_hours < s.min_history_hours
+    partial = partial and not low_sample  # o aviso de amostra pequena já cobre a janela parcial
+    cpu_ok = any(p["cpuRef"] is not None for p in stats)
+    mem_ok = any(p["memRef"] is not None for p in stats)
     thr = _max(stats, "throttlePct") or 0.0
     oom = sum(p["oomEvents"] for p in stats)
 
@@ -289,7 +300,7 @@ def _container(name, pods, col, s, header):
         ref = refs[key] if data_ok else None
         ctx = {"settings": s, "coverage": coverage, "history_hours": history_hours,
                "override": None, "status": None, "raised_to_request": False, "reason": None,
-               "partial": partial, "days_used": days_used}
+               "partial": partial, "days_used": days_used, "low_sample": low_sample}
 
         if not data_ok:
             status = "sem_configuracao" if current is None else "dados_insuficientes"
@@ -356,6 +367,7 @@ def _container(name, pods, col, s, header):
             "method": method_text(res, kind, s, _days_label(days_used)),
             "daysUsed": round(days_used, 1),
             "partialWindow": partial,
+            "lowSample": low_sample and sugg is not None,
             "justification": _justification(res, kind, current, ref, sugg, ctx),
         })
 
@@ -385,6 +397,7 @@ def _container(name, pods, col, s, header):
         "coverage": round(coverage, 3),
         "daysUsed": round(days_used, 1),
         "partialWindow": partial,
+        "lowSample": low_sample,
         "restarts": sum(p["restarts"] for p in stats),
         "oomEvents": oom,
         "throttlingPct": round(thr, 2),
@@ -454,6 +467,7 @@ def _workload(ns, kind, name, containers, col, s):
         "daysUsed": min(c["daysUsed"] for c in summaries),
         "windowDays": s.window_days,
         "partialWindow": any(c["partialWindow"] for c in summaries),
+        "lowSample": any(c["lowSample"] for c in summaries),
         "recent": history < s.window_days * 24,
         "capacity": _capacity(items, replicas),
         "containers": summaries,
@@ -474,6 +488,7 @@ def _quality(workloads, col, s):
         "gapContainers": sum(1 for c in containers if c["coverage"] < s.min_coverage),
         "withoutConfig": sum(1 for i in items if i["status"] == "sem_configuracao"),
         "insufficientData": sum(1 for i in items if i["status"] == "dados_insuficientes"),
+        "lowSampleWorkloads": sum(1 for w in workloads if w["lowSample"]),
         "throttledContainers": sum(1 for c in containers if c["throttlingPct"] >= s.throttling_threshold),
         "oomContainers": sum(1 for c in containers if c["oomEvents"] > 0),
     }

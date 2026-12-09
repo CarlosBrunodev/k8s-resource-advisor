@@ -113,8 +113,9 @@ def main():
           'resource_advisor_node_status{node="worker-3"' in text and "resource_advisor_nodes_overprovisioned" in text)
 
     recent, _ = workload(api, "shop", "Deployment", "recent-app")
-    check("shop/recent-app com dados insuficientes (pod de 6 h)",
-          recent and item(recent, "cpu", "request")["status"] == "dados_insuficientes")
+    check("shop/recent-app com sugestão e aviso de amostra pequena (pod de 6 h)",
+          recent and item(recent, "cpu", "request")["suggested"] is not None
+          and item(recent, "cpu", "request")["lowSample"] is True)
     check("shop/recent-app marcado como recente", recent and recent["recent"] is True)
 
     ledger, _ = workload(api, "payments", "Deployment", "ledger")
@@ -129,8 +130,9 @@ def main():
               len(changes) >= 2, f"mudanças: {changes}")
 
     reports, _ = workload(api, "payments", "Deployment", "reports")
-    check("payments/reports com lacuna -> dados insuficientes",
-          reports and item(reports, "cpu", "request")["status"] == "dados_insuficientes")
+    check("payments/reports com lacuna -> sugestão com aviso de amostra pequena",
+          reports and item(reports, "cpu", "request")["suggested"] is not None
+          and item(reports, "cpu", "request")["lowSample"] is True)
     check("payments/reports reporta cobertura abaixo de 80%",
           reports and reports["coverage"] < 0.8, f"cobertura={reports and reports['coverage']}")
 

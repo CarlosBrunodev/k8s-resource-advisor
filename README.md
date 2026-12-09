@@ -49,7 +49,8 @@ k8s/       manifests (Deployments, Services, ConfigMap, exemplo de Secret) em ku
 | Classificação | compara o atual com o sugerido e aceita ±10% de tolerância |
 | Override de CPU | throttling ≥ 5% no limit. Se o pico de uso chega a 80% do limit atual, o status é **subdimensionado** e o limit sugerido é o maior valor entre P99 × (1 + 20%) e limit atual × (1 + 20%), subindo em passos até o pico ficar abaixo de 80%. Se o pico fica abaixo de 80%, o throttling vem de rajadas curtas: o status segue a comparação normal, a sugestão mantém o limit atual e o alerta de throttling aparece como observação |
 | Override de memória | OOMKilled na janela no limit → **subdimensionado** |
-| Dados insuficientes | cobertura < 80% ou histórico < 24 h → sem sugestão |
+| Amostra pequena | cobertura < 80% ou histórico < 24 h → a sugestão é calculada com os dados disponíveis e marcada com o aviso "Amostra pequena: os valores podem variar" |
+| Dados insuficientes | nenhuma amostra de consumo do recurso → sem sugestão |
 | Sem configuração | request ou limit ausente no container |
 | Status do workload | **Com desvio** (vermelho) se houver ao menos um desvio; **Adequado** (verde) se todos os itens forem adequados; **Pendente** nos demais casos |
 
@@ -117,7 +118,7 @@ Todas começam com `resource_advisor_`.
 | Grupo | Métricas principais |
 |---|---|
 | Saúde da coleta | `analysis_up`, `analysis_stale`, `analysis_last_success_timestamp_seconds`, `analysis_window_seconds`, `analysis_available_window_seconds`, `analysis_partial_window`, `nodes_up`, `nodes_stale` |
-| Totais | `workloads{status}`, `recommendations{resource,type,status}`, `containers_high_throttling`, `containers_oom_killed`, `workloads_partial_window`, `items_insufficient_data`, `items_without_config` |
+| Totais | `workloads{status}`, `recommendations{resource,type,status}`, `containers_high_throttling`, `containers_oom_killed`, `workloads_partial_window`, `workloads_low_sample`, `items_insufficient_data`, `items_without_config` |
 | Por namespace | `namespace_workloads{namespace,status}`, `namespace_requests_reclaimable{namespace,resource}`, `namespace_requests_missing{namespace,resource}` |
 | Por workload | `workload_status{namespace,kind,workload,status}` (1 no status vigente), `workload_replicas`, `workload_window_used_seconds` |
 | Por container e item | `recommendation_status{…,container,resource,type,status}`, `resource_current`, `resource_suggested`, `resource_usage_reference`, `resource_adjustment`, `container_cpu_throttling_ratio`, `container_oom_events`, `container_restarts`, `container_coverage_ratio` |
